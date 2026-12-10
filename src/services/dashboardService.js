@@ -5,9 +5,12 @@ export const API_URL = "http://localhost:5000";
 // ==========================================
 
 export const getCustomerProfile = async (customerId, token) => {
-  const response = await fetch(`${API_URL}/api/customers/${customerId}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const response = await fetch(
+    `${API_URL}/api/customers/${customerId}/profile`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    },
+  );
 
   const data = await response.json().catch(() => ({}));
 
