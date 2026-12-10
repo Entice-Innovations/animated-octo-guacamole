@@ -1,0 +1,214 @@
+/* =====================================================
+   AGREEMENT EDITOR
+   Uses the popup shell from QuotationEditor.css; this file only
+   adds the form sections.
+===================================================== */
+
+.ae-section {
+  margin-bottom: 18px;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #e8dfcf;
+  border-radius: 14px;
+}
+
+.ae-section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ae-step {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #f6efe2;
+  border: 1px solid #d9bf8c;
+  color: #8f6d3d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ae-section-head h3 {
+  margin: 0;
+  color: #40372b;
+  font-size: 16px;
+}
+
+.ae-section-head p {
+  margin: 3px 0 0;
+  color: #7a7266;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- form grid ---------- */
+
+.ae-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 18px;
+}
+
+.ae-grid-single {
+  grid-template-columns: 1fr;
+  margin-top: 16px;
+}
+
+.ae-section > .ae-grid-single:first-of-type:last-child {
+  margin-top: 0;
+}
+
+.ae-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.qe-field textarea,
+.qe-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #ddd3c2;
+  border-radius: 9px;
+  background: #fff;
+  color: #2d2a26;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.qe-field textarea:focus,
+.qe-field select:focus {
+  border-color: #b8955b;
+  box-shadow: 0 0 0 3px rgba(184, 149, 91, 0.16);
+}
+
+/* ---------- payment ---------- */
+
+.ae-payment {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.ae-payment-total,
+.ae-payment-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid #e8dfcf;
+  border-radius: 12px;
+  background: #fbf8f1;
+}
+
+.ae-payment-total span,
+.ae-payment-balance span {
+  color: #7a7266;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ae-payment-total strong,
+.ae-payment-balance strong {
+  color: #2d2a26;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.ae-payment-total small,
+.ae-payment-balance small {
+  color: #987846;
+  font-size: 12px;
+}
+
+.ae-payment-balance {
+  background: #faf3e4;
+  border-color: #d9bf8c;
+}
+
+.ae-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ae-chip {
+  padding: 5px 12px;
+  border: 1px solid #d9bf8c;
+  border-radius: 999px;
+  background: #fff;
+  color: #8f6d3d;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ae-chip:hover {
+  background: #b8955b;
+  border-color: #b8955b;
+  color: #fff;
+}
+
+/* ---------- read-only list from the quotation ---------- */
+
+.ae-included {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.ae-included h4 {
+  margin: 0 0 8px;
+  color: #40372b;
+  font-size: 13px;
+}
+
+.ae-included ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ae-included li {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #faf3e4;
+  border: 1px solid #e3d2ad;
+  color: #5d4a29;
+  font-size: 12px;
+}
+
+.ae-none {
+  margin: 0;
+  color: #a35a4d;
+  font-size: 13px;
+}
+
+/* ---------- mobile ---------- */
+
+@media (max-width: 760px) {
+  .ae-grid,
+  .ae-payment,
+  .ae-included {
+    grid-template-columns: 1fr;
+  }
+
+  .ae-section {
+    padding: 14px;
+  }
+}

@@ -1,0 +1,440 @@
+.quotation-template {
+  width: 100%;
+  max-width: 794px;
+  min-height: 1123px;
+  margin: 0 auto;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  box-sizing: border-box;
+
+  background:
+    radial-gradient(
+      ellipse at 50% 45%,
+      rgba(22, 25, 42, 0.35),
+      transparent 65%
+    ),
+    linear-gradient(145deg, #0c0e19, #080b16 65%, #0b0d18);
+
+  color: #ffffff;
+  font-family: Arial, Helvetica, sans-serif;
+  padding: 90px 6.5% 60px;
+}
+
+/* CONTENT ABOVE DECORATIONS */
+
+.quotation-template > *:not(.quotation-decoration) {
+  position: relative;
+  z-index: 2;
+}
+
+.quotation-decoration {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* BACKGROUND DECORATIONS */
+
+.quotation-top-shape {
+  width: 115px;
+  height: 115px;
+  top: -65px;
+  left: 66%;
+  border-right: 6px solid #bd25c9;
+  border-bottom: 6px solid #bd25c9;
+  transform: rotate(45deg);
+}
+
+.quotation-left-lines {
+  width: 280px;
+  height: 280px;
+  left: -205px;
+  top: 530px;
+  transform: rotate(45deg);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 34px,
+    rgba(180, 44, 220, 0.9) 35px,
+    rgba(180, 44, 220, 0.9) 38px,
+    transparent 39px,
+    transparent 70px
+  );
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 10% 90%, 75% 50%, 10% 10%);
+}
+
+.quotation-right-lines {
+  width: 190px;
+  height: 190px;
+  right: -115px;
+  top: 880px;
+  border: 3px solid #e31aa9;
+  transform: rotate(45deg);
+}
+
+.quotation-right-lines::after {
+  content: "";
+  position: absolute;
+  width: 135px;
+  height: 135px;
+  top: 25px;
+  left: 25px;
+  border: 3px solid #e31aa9;
+}
+
+.quotation-bottom-line {
+  width: 780px;
+  height: 18px;
+  left: -90px;
+  bottom: 110px;
+  transform: rotate(45deg);
+  transform-origin: center;
+  background: linear-gradient(90deg, #d51bb5, #a12bd0, #d51bb5);
+  opacity: 0.95;
+}
+
+.quotation-diamond {
+  width: 95px;
+  height: 95px;
+  right: 34%;
+  bottom: 95px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #ed159f, #8d27ce);
+}
+
+.quotation-leaf {
+  width: 75px;
+  height: 30px;
+  background: linear-gradient(135deg, #d9df39, #5e9d24);
+  border-radius: 100% 0 100% 0;
+  filter: blur(1px);
+  opacity: 0.8;
+}
+
+.quotation-leaf-left {
+  top: 555px;
+  left: -38px;
+  transform: rotate(-25deg);
+}
+
+.quotation-leaf-right {
+  bottom: 40px;
+  right: -35px;
+  transform: rotate(25deg);
+}
+
+/* HEADER */
+
+.quotation-header {
+  text-align: center;
+  margin-bottom: 100px;
+}
+
+.quotation-logo {
+  display: block;
+  width: 245px;
+  max-width: 70%;
+  max-height: 100px;
+  object-fit: contain;
+  margin: 0 auto 75px;
+}
+
+.quotation-header h1 {
+  margin: 0;
+  font-size: 76px;
+  font-weight: 300;
+  letter-spacing: 3px;
+  line-height: 1.15;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+/* CUSTOMER INFORMATION */
+
+.quotation-customer-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 36px;
+  font-size: 16px;
+  line-height: 1.8;
+  color: #f4f4f6;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.quotation-customer-info strong {
+  font-weight: 700;
+}
+
+.quotation-separator {
+  padding: 0 2px;
+  color: #ffffff;
+}
+
+/* PRICING TABLE */
+
+.quotation-table-section {
+  width: 100%;
+  margin-top: 25px;
+}
+
+.quotation-table-header,
+.quotation-table-row {
+  display: grid;
+  grid-template-columns: 2.4fr 0.8fr 0.5fr 0.8fr;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.quotation-table-header {
+  min-height: 46px;
+  padding: 0 20px;
+  border: 2px solid #e9e9f0;
+  border-radius: 15px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.quotation-table-header span:first-child,
+.quotation-table-row span:first-child {
+  text-align: left;
+}
+
+.quotation-table-row {
+  min-height: 100px;
+  padding: 15px 22px;
+  font-size: 15px;
+  color: #f2f2f4;
+}
+
+.quotation-table-row span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* TOTAL */
+
+.quotation-total {
+  width: 42%;
+  margin: 90px 0 0 auto;
+  padding: 7px 10px;
+  border-top: 2px solid #aeb0bb;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* SERVICES AND DELIVERABLES */
+
+.quotation-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 35px;
+  margin-top: 65px;
+  padding: 0 20px;
+}
+
+.quotation-details h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.quotation-details p {
+  margin: 2px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #eeeef3;
+  overflow-wrap: anywhere;
+}
+
+/* =====================================
+   FOOTER - FIXED OVERLAPPING ISSUE
+===================================== */
+
+.quotation-footer {
+  position: relative !important;
+  z-index: 3 !important;
+  left: auto;
+  right: auto;
+  bottom: auto;
+
+  width: 100%;
+  margin-top: 65px;
+  padding-top: 20px;
+
+  text-align: center;
+}
+
+.quotation-footer h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.quotation-footer p {
+  margin: 5px 0;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+  overflow-wrap: anywhere;
+}
+
+.quotation-terms {
+  position: relative !important;
+  z-index: 3 !important;
+
+  right: auto;
+  bottom: auto;
+
+  width: 100%;
+  margin-top: 35px;
+  padding-bottom: 15px;
+
+  text-align: right;
+  font-size: 13px;
+  font-style: italic;
+  color: #eeeef3;
+}
+
+/* Keep footer in normal document flow on mobile */
+@media screen and (max-width: 600px) {
+  .quotation-footer {
+    margin-top: 45px;
+  }
+
+  .quotation-footer h3 {
+    font-size: 14px;
+  }
+
+  .quotation-footer p {
+    font-size: 12px;
+  }
+
+  .quotation-terms {
+    margin-top: 25px;
+    font-size: 10px;
+  }
+}
+
+/* PDF / PRINT */
+@media print {
+  .quotation-template {
+    width: 794px;
+    min-width: 794px;
+    max-width: none;
+    min-height: 1123px;
+    height: auto;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+.quotation-logo {
+  width: 120px;
+  height: 80px;
+  object-fit: contain;
+  display: block;
+}
+
+/* MOBILE PREVIEW */
+
+@media screen and (max-width: 600px) {
+  .quotation-template {
+    padding: 55px 5% 40px;
+    min-height: 950px;
+  }
+
+  .quotation-header {
+    margin-bottom: 65px;
+  }
+
+  .quotation-logo {
+    width: 190px;
+    margin-bottom: 55px;
+  }
+
+  .quotation-header h1 {
+    font-size: 48px;
+  }
+
+  .quotation-customer-info {
+    font-size: 12px;
+    gap: 3px;
+  }
+
+  .quotation-table-header,
+  .quotation-table-row {
+    grid-template-columns: 2fr 0.8fr 0.45fr 0.8fr;
+  }
+
+  .quotation-table-header {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .quotation-table-row {
+    padding: 15px 8px;
+    font-size: 11px;
+  }
+
+  .quotation-total {
+    width: 55%;
+    font-size: 14px;
+    margin-top: 65px;
+  }
+
+  .quotation-details {
+    gap: 15px;
+    padding: 0 8px;
+    margin-top: 50px;
+  }
+
+  .quotation-details h3 {
+    font-size: 14px;
+  }
+
+  .quotation-details p {
+    font-size: 12px;
+  }
+
+  .quotation-footer {
+    bottom: 115px;
+  }
+
+  .quotation-footer h3 {
+    font-size: 14px;
+  }
+
+  .quotation-footer p {
+    font-size: 12px;
+  }
+
+  .quotation-terms {
+    font-size: 10px;
+    right: 15px;
+    bottom: 25px;
+  }
+}
+
+/* PDF / PRINT */
+
+@media print {
+  .quotation-template {
+    width: 794px;
+    max-width: none;
+    min-height: 1123px;
+    margin: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -38,6 +38,50 @@ const formatMoney = (amount) => {
 };
 
 // =====================================================
+// DOCUMENT CATEGORY
+// =====================================================
+
+// The studio's generated PDFs are saved as invoice_..., agreement_... and
+// quotation_... and are stored with a file type such as "application/pdf",
+// so the category is taken from the file name first, then from the type.
+const getDocumentCategory = (document) => {
+  const name = String(
+    document?.name || document?.fileName || document?.originalName || "",
+  ).toLowerCase();
+
+  const prefix = name.match(/^(invoice|agreement|quotation)/);
+  if (prefix) return prefix[1].toUpperCase();
+
+  const text = `${document?.type || ""} ${name}`.toUpperCase();
+
+  if (text.includes("INVOICE")) return "INVOICE";
+  if (text.includes("AGREEMENT")) return "AGREEMENT";
+  if (text.includes("QUOTATION") || text.includes("QUOTE")) return "QUOTATION";
+
+  return "OTHER";
+};
+
+const getDocumentLabel = (document) => {
+  const category = getDocumentCategory(document);
+
+  if (category !== "OTHER") return category;
+
+  const type = String(document?.type || "").toUpperCase();
+
+  return type.includes("PDF") || !type ? "DOCUMENT" : type;
+};
+
+const getDocumentIcon = (document) => {
+  const category = getDocumentCategory(document);
+
+  if (category === "INVOICE") return "₹";
+  if (category === "AGREEMENT") return "✦";
+  if (category === "QUOTATION") return "◈";
+
+  return "▤";
+};
+
+// =====================================================
 // CUSTOMER DASHBOARD
 // =====================================================
 
@@ -612,16 +656,12 @@ function CustomerDashboard() {
                   key={document.id || document._id || `document-${index}`}
                 >
                   <div className="mini-document-icon">
-                    {document.type === "INVOICE"
-                      ? "₹"
-                      : document.type === "AGREEMENT"
-                        ? "✦"
-                        : "▤"}
+                    {getDocumentIcon(document)}
                   </div>
 
                   <div>
                     <strong>{document.name || "Document"}</strong>
-                    <span>{document.type || "DOCUMENT"}</span>
+                    <span>{getDocumentLabel(document)}</span>
                   </div>
 
                   <span className="document-arrow">↗</span>
@@ -909,18 +949,20 @@ function CustomerDashboard() {
 
   const DocumentsContent = () => {
     const invoiceDocuments = documents.filter(
-      (document) => String(document.type || "").toUpperCase() === "INVOICE",
+      (document) => getDocumentCategory(document) === "INVOICE",
     );
 
     const agreementDocuments = documents.filter(
-      (document) => String(document.type || "").toUpperCase() === "AGREEMENT",
+      (document) => getDocumentCategory(document) === "AGREEMENT",
     );
 
-    const otherDocuments = documents.filter((document) => {
-      const type = String(document.type || "").toUpperCase();
+    const quotationDocuments = documents.filter(
+      (document) => getDocumentCategory(document) === "QUOTATION",
+    );
 
-      return type !== "INVOICE" && type !== "AGREEMENT";
-    });
+    const otherDocuments = documents.filter(
+      (document) => getDocumentCategory(document) === "OTHER",
+    );
 
     const DocumentCard = ({ document }) => {
       const documentUrl = document.url || document.file || "";
@@ -931,17 +973,11 @@ function CustomerDashboard() {
           : `${API_URL}${documentUrl}`
         : "";
 
-      const documentType = String(document.type || "DOCUMENT").toUpperCase();
+      const documentType = getDocumentLabel(document);
 
       return (
         <div className="document-card">
-          <div className="document-card-icon">
-            {documentType === "INVOICE"
-              ? "₹"
-              : documentType === "AGREEMENT"
-                ? "✦"
-                : "▤"}
-          </div>
+          <div className="document-card-icon">{getDocumentIcon(document)}</div>
 
           <div className="document-card-content">
             <span className="document-type">{documentType}</span>
@@ -1047,6 +1083,32 @@ function CustomerDashboard() {
           ) : (
             <div className="document-empty-small">
               No agreements available yet.
+            </div>
+          )}
+        </div>
+
+        <div className="document-category">
+          <div className="document-category-heading">
+            <div>
+              <span>ESTIMATES</span>
+              <h3>Quotations</h3>
+            </div>
+
+            <span className="document-category-count">
+              {quotationDocuments.length}
+            </span>
+          </div>
+
+          {quotationDocuments.length > 0 ? (
+            quotationDocuments.map((document, index) => (
+              <DocumentCard
+                key={document.id || document._id || `quotation-${index}`}
+                document={document}
+              />
+            ))
+          ) : (
+            <div className="document-empty-small">
+              No quotations available yet.
             </div>
           )}
         </div>

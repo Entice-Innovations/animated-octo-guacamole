@@ -1,0 +1,278 @@
+/* =====================================================
+   AGREEMENT  (3 fixed A4 pages, 794 x 1123 @ 96dpi)
+   Fixed size on purpose so the PDF always matches the screen.
+===================================================== */
+
+.ag-document {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.ag-page {
+  position: relative;
+  width: 794px;
+  height: 1123px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0 91px 0 74px;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 3px 18px rgba(0, 0, 0, 0.12);
+}
+
+.ag-page,
+.ag-page * {
+  box-sizing: border-box;
+  font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+}
+
+.ag-page h1,
+.ag-page h2,
+.ag-page p {
+  margin: 0;
+}
+
+/* ---------- page 1 header ---------- */
+
+.ag-logo-top {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  width: 84px;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.ag-title {
+  padding-top: 138px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.ag-title-type {
+  font-size: 16px;
+}
+
+.ag-paragraph {
+  font-size: 13px;
+  line-height: 21px;
+  text-align: justify;
+}
+
+.ag-intro {
+  margin-top: 58px;
+}
+
+/* ---------- numbered sections ---------- */
+
+.ag-section {
+  position: relative;
+  margin-top: 30px;
+  padding-left: 47px;
+}
+
+.ag-section-first {
+  margin-top: 0;
+  padding-top: 70px;
+}
+
+.ag-heading {
+  position: relative;
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.ag-num {
+  position: absolute;
+  left: -31px;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.ag-rows {
+  margin-top: 11px;
+  --ag-label: 187px;
+}
+
+.ag-rows-wide {
+  --ag-label: 330px;
+}
+
+.ag-row {
+  display: grid;
+  grid-template-columns: var(--ag-label) 1fr;
+  align-items: start;
+  min-height: 24px;
+  margin-bottom: 7px;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.ag-row-value {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ag-row-value.is-empty {
+  font-weight: 400;
+}
+
+.ag-note {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.ag-note b {
+  font-weight: 700;
+}
+
+/* ---------- page 2 : terms ---------- */
+
+.ag-terms {
+  margin-top: 4px;
+}
+
+.ag-term {
+  position: relative;
+  margin-bottom: 10px;
+  padding-left: 94px;
+}
+
+.ag-term-num {
+  position: absolute;
+  left: 62px;
+  font-weight: 700;
+}
+
+.ag-clause {
+  position: relative;
+  margin-top: 14px;
+  padding-left: 47px;
+}
+
+.ag-clause > .ag-num {
+  top: 0;
+  left: 16px;
+  line-height: 21px;
+}
+
+.ag-clause-line {
+  margin-bottom: 11px;
+}
+
+.ag-clause .ag-clause-line:last-child {
+  margin-bottom: 0;
+}
+
+.ag-closing {
+  margin-top: 36px;
+}
+
+/* ---------- page 3 : signatures ---------- */
+
+.ag-sign-block {
+  position: absolute;
+  left: 74px;
+  width: 520px;
+}
+
+.ag-sign-block h2 {
+  margin-bottom: 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ag-sign-client {
+  top: 152px;
+}
+
+.ag-sign-studio {
+  top: 340px;
+}
+
+.ag-sign-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  align-items: center;
+  height: 31px;
+  font-size: 15px;
+}
+
+.ag-sign-row b {
+  font-weight: 700;
+}
+
+.ag-signature-cell {
+  position: relative;
+  height: 100%;
+}
+
+.ag-signature-cell img {
+  position: absolute;
+  left: 8px;
+  top: -20px;
+  height: 56px;
+  width: auto;
+}
+
+.ag-logo-bottom {
+  position: absolute;
+  top: 575px;
+  left: 50%;
+  width: 124px;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+/* ---------- footer on every page ---------- */
+
+.ag-footer {
+  position: absolute;
+  left: 74px;
+  right: 91px;
+  top: 948px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  line-height: 14px;
+}
+
+.ag-footer-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1004px;
+  border-top: 1px solid #1a1a1a;
+}
+
+/* ---------- print / PDF ---------- */
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  .ag-document {
+    display: block;
+    gap: 0;
+  }
+
+  .ag-page {
+    box-shadow: none;
+    break-after: page;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .ag-page:last-child {
+    break-after: auto;
+  }
+}

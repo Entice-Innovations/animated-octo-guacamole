@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import logo from "@/assets/brand/logo.png";
-
+import DocumentCreator from "./DocumentCreator";
 import { API_URL, apiRequest } from "@/services/adminService";
 
 const emptyCustomer = { name: "", email: "", phone: "", password: "" };
+
 const emptyProject = {
   name: "",
   type: "",
@@ -12,18 +13,30 @@ const emptyProject = {
   status: "NOT STARTED",
   progress: 0,
 };
+
 const emptyPayment = { total: "", paid: "" };
+
 const emptyRecordPayment = {
   amount: "",
   method: "Cash",
   reference: "",
   note: "",
 };
+
 const emptyDocument = { name: "", file: null };
 const enquiryStatuses = ["New", "Contacted", "Follow-up", "Booked", "Closed"];
 
+// Full, absolute URL for a stored document (handles relative API paths).
+const getDocumentUrl = (document) =>
+  !document?.url
+    ? ""
+    : document.url.startsWith("http")
+      ? document.url
+      : `${API_URL}${document.url}`;
+
 function AdminDashboard() {
   const navigate = useNavigate();
+
   const [activeSection, setActiveSection] = useState("dashboard");
   const [customers, setCustomers] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
@@ -36,11 +49,21 @@ function AdminDashboard() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // Existing modal states
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showProjectModal, setShowProjectModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showRecordPaymentModal, setShowRecordPaymentModal] = useState(false);
   const [showDocumentModal, setShowDocumentModal] = useState(false);
+
+  // Dynamic document creator state
+  const [showDocumentCreator, setShowDocumentCreator] = useState(false);
+
+  // Customer to pre-select when Create Document is opened from a workspace.
+  const [creatorCustomerId, setCreatorCustomerId] = useState("");
+
+  // Small pop-up that disappears by itself (used when a document is shared).
+  const [toast, setToast] = useState("");
 
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
@@ -65,6 +88,11 @@ function AdminDashboard() {
     setError(message || "Something went wrong. Please try again.");
     setSuccess("");
     window.setTimeout(() => setError(""), 5000);
+  }, []);
+
+  const showToast = useCallback((message) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 3500);
   }, []);
 
   /* =========================================================
@@ -125,6 +153,7 @@ function AdminDashboard() {
   /* =========================================================
      INITIAL LOAD
   ========================================================= */
+
   useEffect(() => {
     if (!adminToken) {
       navigate("/admin/login");
@@ -153,7 +182,7 @@ function AdminDashboard() {
 
       setCustomers((previous) =>
         previous.map((item) =>
-          String(item._id) === String(customerId) ? customer : item,
+          String(item._id || item.id) === String(customerId) ? customer : item,
         ),
       );
     } catch (err) {
@@ -213,11 +242,18 @@ function AdminDashboard() {
 
   const openCustomerWorkspace = async (customer) => {
     setSelectedCustomer(customer);
-    await refreshCustomer(customer._id);
+    await refreshCustomer(customer._id || customer.id);
   };
 
   const closeCustomerWorkspace = () => {
     setSelectedCustomer(null);
+  };
+
+  // Opens Create Document with this customer already selected.
+  const openDocumentCreatorFor = (customer) => {
+    setCreatorCustomerId(String(customer._id || customer.id || ""));
+    setSelectedCustomer(null);
+    setShowDocumentCreator(true);
   };
 
   /* =========================================================
@@ -258,9 +294,10 @@ function AdminDashboard() {
       setSaving(true);
 
       const editing = Boolean(editingCustomer);
+      const customerId = editingCustomer?._id || editingCustomer?.id;
 
       const data = editing
-        ? await apiRequest(`/api/admin/customers/${editingCustomer._id}`, {
+        ? await apiRequest(`/api/admin/customers/${customerId}`, {
             method: "POST",
             body: JSON.stringify({
               name: customerForm.name,
@@ -278,7 +315,7 @@ function AdminDashboard() {
       setShowCustomerModal(false);
       await loadCustomers();
 
-      if (customer?._id) {
+      if (customer?._id || customer?.id) {
         setSelectedCustomer(customer);
       }
 
@@ -295,6 +332,8 @@ function AdminDashboard() {
   };
 
   const deleteCustomer = async (customer) => {
+    const customerId = customer._id || customer.id;
+
     if (
       !window.confirm(
         `Delete customer "${customer.name}"?\n\nThis action cannot be undone.`,
@@ -306,11 +345,14 @@ function AdminDashboard() {
     try {
       setSaving(true);
 
-      await apiRequest(`/api/admin/customers/${customer._id}`, {
+      await apiRequest(`/api/admin/customers/${customerId}`, {
         method: "DELETE",
       });
 
-      if (String(selectedCustomer?._id) === String(customer._id)) {
+      if (
+        String(selectedCustomer?._id || selectedCustomer?.id) ===
+        String(customerId)
+      ) {
         setSelectedCustomer(null);
       }
 
@@ -348,10 +390,12 @@ function AdminDashboard() {
 
     if (!editingProject) return;
 
+    const customerId = editingProject._id || editingProject.id;
+
     try {
       setSaving(true);
 
-      await apiRequest(`/api/admin/customers/${editingProject._id}/project`, {
+      await apiRequest(`/api/admin/customers/${customerId}/project`, {
         method: "PUT",
         body: JSON.stringify({
           ...projectForm,
@@ -359,7 +403,7 @@ function AdminDashboard() {
         }),
       });
 
-      await refreshCustomer(editingProject._id);
+      await refreshCustomer(customerId);
       await loadCustomers();
 
       setShowProjectModal(false);
@@ -391,10 +435,12 @@ function AdminDashboard() {
 
     if (!editingPayment) return;
 
+    const customerId = editingPayment._id || editingPayment.id;
+
     try {
       setSaving(true);
 
-      await apiRequest(`/api/admin/customers/${editingPayment._id}/payment`, {
+      await apiRequest(`/api/admin/customers/${customerId}/payment`, {
         method: "PUT",
         body: JSON.stringify({
           total: Number(paymentForm.total || 0),
@@ -402,7 +448,7 @@ function AdminDashboard() {
         }),
       });
 
-      await refreshCustomer(editingPayment._id);
+      await refreshCustomer(customerId);
       await loadCustomers();
 
       setShowPaymentModal(false);
@@ -425,6 +471,7 @@ function AdminDashboard() {
 
     if (!editingPayment) return;
 
+    const customerId = editingPayment._id || editingPayment.id;
     const amount = Number(recordPaymentForm.amount || 0);
 
     if (amount <= 0) {
@@ -434,7 +481,7 @@ function AdminDashboard() {
     try {
       setSaving(true);
 
-      await apiRequest(`/api/admin/customers/${editingPayment._id}/payment`, {
+      await apiRequest(`/api/admin/customers/${customerId}/payment`, {
         method: "PUT",
         body: JSON.stringify({
           amount,
@@ -444,7 +491,7 @@ function AdminDashboard() {
         }),
       });
 
-      await refreshCustomer(editingPayment._id);
+      await refreshCustomer(customerId);
       await loadCustomers();
 
       setShowRecordPaymentModal(false);
@@ -505,14 +552,9 @@ For any queries, please contact our studio.
   };
 
   /* =========================================================
-     DOCUMENT ACTIONS
+     LEGACY DOCUMENT ACTIONS
+     Existing file upload/delete functionality is unchanged.
   ========================================================= */
-
-  const openDocumentModal = (customer) => {
-    setEditingCustomer(customer);
-    setDocumentForm({ ...emptyDocument });
-    setShowDocumentModal(true);
-  };
 
   const uploadDocument = async (event) => {
     event.preventDefault();
@@ -523,27 +565,25 @@ For any queries, please contact our studio.
       return showError("Please select a document.");
     }
 
+    const customerId = editingCustomer._id || editingCustomer.id;
+
     try {
       setSaving(true);
 
       const formData = new FormData();
 
-      // Must match upload.single("document") in server.js.
       formData.append("document", documentForm.file);
 
       if (documentForm.name.trim()) {
         formData.append("name", documentForm.name.trim());
       }
 
-      await apiRequest(
-        `/api/admin/customers/${editingCustomer._id}/documents`,
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
+      await apiRequest(`/api/admin/customers/${customerId}/documents`, {
+        method: "POST",
+        body: formData,
+      });
 
-      await refreshCustomer(editingCustomer._id);
+      await refreshCustomer(customerId);
 
       setShowDocumentModal(false);
       setDocumentForm({ ...emptyDocument });
@@ -561,16 +601,95 @@ For any queries, please contact our studio.
       return;
     }
 
+    const customerId = customer._id || customer.id;
+
     try {
       setSaving(true);
 
       await apiRequest(
-        `/api/admin/customers/${customer._id}/documents/${document._id}`,
+        `/api/admin/customers/${customerId}/documents/${document._id || document.id}`,
         { method: "DELETE" },
       );
 
-      await refreshCustomer(customer._id);
+      await refreshCustomer(customerId);
       showSuccess("Document deleted successfully.");
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Shares a document link with the customer.
+  // 1. If the customer has a phone number, WhatsApp opens with their chat
+  //    and a ready message containing the link.
+  // 2. Otherwise the device's share sheet is used (if supported).
+  // 3. As a last resort the link is copied to the clipboard.
+  const shareDocument = async (customer, document) => {
+    const url = getDocumentUrl(document);
+
+    if (!url) {
+      return showError("This document has no link to share.");
+    }
+
+    const documentName = document.name || "Document";
+
+    const message = `Hello ${customer?.name || "Customer"}! 👋
+
+Your *${documentName}* from *Infinity Pixel Studios* is ready.
+
+📄 View / download:
+${url}
+
+Thank you for choosing *Infinity Pixel Studios*! 💛`;
+
+    let phone = String(customer?.phone || "").replace(/\D/g, "");
+
+    if (phone) {
+      if (phone.length === 10) phone = `91${phone}`;
+
+      window.open(
+        `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
+        "_blank",
+        "noopener,noreferrer",
+      );
+      showToast(`${documentName} shared with ${customer?.name || "customer"}`);
+      return;
+    }
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: documentName, text: message, url });
+        showToast(`${documentName} shared`);
+        return;
+      }
+
+      await navigator.clipboard.writeText(url);
+      showToast("Link copied. Paste it to share with the customer.");
+    } catch (err) {
+      // The person closing the share sheet is not an error.
+      if (err?.name !== "AbortError") {
+        showError("Unable to share the link. Please try again.");
+      }
+    }
+  };
+
+  /* =========================================================
+     DYNAMIC DOCUMENT CREATOR
+  ========================================================= */
+
+  const saveDynamicDocument = async (payload) => {
+    try {
+      setSaving(true);
+
+      const data = await apiRequest("/api/admin/documents", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      setShowDocumentCreator(false);
+
+      showSuccess(data.message || "Document created successfully.");
     } catch (err) {
       showError(err.message);
     } finally {
@@ -875,7 +994,7 @@ For any queries, please contact our studio.
           </div>
         </div>
 
-        {/* DOCUMENTS */}
+        {/* DOCUMENTS (uploaded files and generated PDFs, with their URLs) */}
         <div className="admin-dashboard-card">
           <div className="admin-card-heading">
             <div>
@@ -883,13 +1002,15 @@ For any queries, please contact our studio.
               <h2>Documents</h2>
             </div>
 
-            <button
-              type="button"
-              className="admin-primary-button"
-              onClick={() => openDocumentModal(selectedCustomer)}
-            >
-              + Upload Document
-            </button>
+            <div className="payment-card-actions">
+              <button
+                type="button"
+                className="admin-primary-button"
+                onClick={() => openDocumentCreatorFor(selectedCustomer)}
+              >
+                + Upload Document
+              </button>
+            </div>
           </div>
 
           {documents.length === 0 ? (
@@ -929,21 +1050,31 @@ For any queries, please contact our studio.
 
                   <div className="document-actions">
                     {document.url && (
-                      <button
-                        type="button"
-                        className="document-view-button"
-                        onClick={() =>
-                          window.open(
-                            document.url.startsWith("http")
-                              ? document.url
-                              : `${API_URL}${document.url}`,
-                            "_blank",
-                            "noopener,noreferrer",
-                          )
-                        }
-                      >
-                        View
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="document-view-button"
+                          onClick={() =>
+                            window.open(
+                              getDocumentUrl(document),
+                              "_blank",
+                              "noopener,noreferrer",
+                            )
+                          }
+                        >
+                          View
+                        </button>
+
+                        <button
+                          type="button"
+                          className="document-view-button"
+                          onClick={() =>
+                            shareDocument(selectedCustomer, document)
+                          }
+                        >
+                          Share
+                        </button>
+                      </>
                     )}
 
                     <button
@@ -1069,7 +1200,7 @@ For any queries, please contact our studio.
                   );
 
                   return (
-                    <tr key={customer._id}>
+                    <tr key={customer._id || customer.id}>
                       <td>
                         <div className="admin-customer-cell">
                           <div className="customer-avatar">
@@ -1165,7 +1296,7 @@ For any queries, please contact our studio.
                   );
 
                   return (
-                    <tr key={customer._id}>
+                    <tr key={customer._id || customer.id}>
                       <td>
                         <div className="admin-customer-cell">
                           <div className="customer-avatar">
@@ -1975,7 +2106,7 @@ For any queries, please contact our studio.
     );
 
   /* =========================================================
-     DOCUMENT MODAL
+     LEGACY DOCUMENT UPLOAD MODAL
   ========================================================= */
 
   const renderDocumentModal = () =>
@@ -2096,15 +2227,19 @@ For any queries, please contact our studio.
           </div>
         </div>
 
-        {/* Each navigation button must remain a separate sibling. */}
         <nav className="admin-navigation" aria-label="Admin navigation">
           <button
             type="button"
             className={
-              activeSection === "dashboard" && !selectedCustomer ? "active" : ""
+              activeSection === "dashboard" &&
+              !selectedCustomer &&
+              !showDocumentCreator
+                ? "active"
+                : ""
             }
             onClick={() => {
               setSelectedCustomer(null);
+              setShowDocumentCreator(false);
               setActiveSection("dashboard");
             }}
           >
@@ -2115,10 +2250,15 @@ For any queries, please contact our studio.
           <button
             type="button"
             className={
-              activeSection === "customers" && !selectedCustomer ? "active" : ""
+              activeSection === "customers" &&
+              !selectedCustomer &&
+              !showDocumentCreator
+                ? "active"
+                : ""
             }
             onClick={() => {
               setSelectedCustomer(null);
+              setShowDocumentCreator(false);
               setActiveSection("customers");
             }}
           >
@@ -2129,10 +2269,15 @@ For any queries, please contact our studio.
           <button
             type="button"
             className={
-              activeSection === "enquiries" && !selectedCustomer ? "active" : ""
+              activeSection === "enquiries" &&
+              !selectedCustomer &&
+              !showDocumentCreator
+                ? "active"
+                : ""
             }
             onClick={() => {
               setSelectedCustomer(null);
+              setShowDocumentCreator(false);
               setActiveSection("enquiries");
               loadEnquiries();
             }}
@@ -2141,13 +2286,32 @@ For any queries, please contact our studio.
             <span>Enquiries</span>
           </button>
 
+          {/* DYNAMIC DOCUMENT CREATOR */}
+          <button
+            type="button"
+            className={showDocumentCreator ? "active" : ""}
+            onClick={() => {
+              setSelectedCustomer(null);
+              setCreatorCustomerId("");
+              setShowDocumentCreator(true);
+            }}
+          >
+            <span className="admin-nav-icon">▤</span>
+            <span>Create Document</span>
+          </button>
+
           <button
             type="button"
             className={
-              activeSection === "profile" && !selectedCustomer ? "active" : ""
+              activeSection === "profile" &&
+              !selectedCustomer &&
+              !showDocumentCreator
+                ? "active"
+                : ""
             }
             onClick={() => {
               setSelectedCustomer(null);
+              setShowDocumentCreator(false);
               setActiveSection("profile");
             }}
           >
@@ -2164,8 +2328,9 @@ For any queries, please contact our studio.
         </div>
       </aside>
 
-      {/* MAIN */}
+      {/* MAIN CONTENT */}
       <main className="admin-main">
+        {/* EXISTING ADMIN HEADER */}
         <header className="admin-header">
           <div>
             <span className="admin-header-eyebrow">INFINITY PIXEL STUDIOS</span>
@@ -2186,6 +2351,7 @@ For any queries, please contact our studio.
           </div>
         </header>
 
+        {/* NOTIFICATION MESSAGES */}
         {error && (
           <div className="admin-error-message" role="alert">
             {error}
@@ -2198,19 +2364,54 @@ For any queries, please contact our studio.
           </div>
         )}
 
-        {selectedCustomer ? (
+        {/* PAGE CONTENT */}
+        {showDocumentCreator ? (
+          <DocumentCreator
+            key={creatorCustomerId || "new"}
+            initialCustomerId={creatorCustomerId}
+            customers={customers}
+            onClose={() => setShowDocumentCreator(false)}
+            onSave={saveDynamicDocument}
+            onCustomerUpdated={loadCustomers}
+          />
+        ) : selectedCustomer ? (
           renderCustomerWorkspace()
         ) : (
           <>
             {activeSection === "dashboard" && renderDashboard()}
+
             {activeSection === "customers" && renderCustomers()}
+
             {activeSection === "enquiries" && renderEnquiries()}
+
             {activeSection === "profile" && renderProfile()}
           </>
         )}
       </main>
 
-      {/* MODALS */}
+      {/* POP-UP SHOWN BRIEFLY AFTER A DOCUMENT IS SHARED */}
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: 24,
+            right: 24,
+            zIndex: 3000,
+            maxWidth: 360,
+            padding: "14px 20px",
+            borderRadius: 10,
+            background: "#16a34a",
+            color: "#ffffff",
+            fontWeight: 600,
+            boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+          }}
+        >
+          ✓ {toast}
+        </div>
+      )}
+
+      {/* EXISTING MODALS */}
       {renderCustomerModal()}
       {renderProjectModal()}
       {renderPaymentModal()}

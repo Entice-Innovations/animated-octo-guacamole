@@ -114,12 +114,15 @@ export const resetCustomerPassword = async (
 
 // GET CUSTOMER PROFILE
 export const getCustomerProfile = async (customerId, token) => {
-  const response = await fetch(`${API_URL}/api/customers/${customerId}`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
+  const response = await fetch(
+    `${API_URL}/api/customers/${customerId}/profile`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
 
   const data = await response.json().catch(() => ({}));
 
@@ -132,7 +135,7 @@ export const getCustomerProfile = async (customerId, token) => {
 
 // CREATE RAZORPAY ORDER
 export const createRazorpayOrder = async (amount, token) => {
-  const response = await fetch(`${API_URL}/api/payments/create-order`, {
+  const response = await fetch(`${API_URL}/api/payments/razorpay/order`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -152,13 +155,17 @@ export const createRazorpayOrder = async (amount, token) => {
 
 // VERIFY RAZORPAY PAYMENT
 export const verifyRazorpayPayment = async (razorpayResponse, token) => {
-  const response = await fetch(`${API_URL}/api/payments/verify-payment`, {
+  const response = await fetch(`${API_URL}/api/payments/razorpay/verify`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(razorpayResponse),
+    body: JSON.stringify({
+      razorpay_order_id: razorpayResponse.razorpay_order_id,
+      razorpay_payment_id: razorpayResponse.razorpay_payment_id,
+      razorpay_signature: razorpayResponse.razorpay_signature,
+    }),
   });
 
   const data = await response.json().catch(() => ({}));
