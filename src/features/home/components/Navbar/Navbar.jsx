@@ -1,47 +1,58 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import logo from "@/assets/brand/logo1.png";
+import "@/styles/components/navbar.css";
+
+const links = [
+  { id: "home", label: "Home" },
+  { id: "about", label: "About" },
+  { id: "services", label: "Services" },
+  { id: "gallery", label: "Gallery" },
+  { id: "contact", label: "Contact" },
+];
+
+function ArrowIcon() {
+  return (
+    <svg
+      className="arrow-icon"
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3.5 10.5 10.5 3.5M5 3.5h5.5V9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [activeId, setActiveId] = useState("home");
+  const [hoverId, setHoverId] = useState(null);
+  const [indicator, setIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
 
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
-  const leftLinks = [
-    { label: "Home", href: "#home" },
-    { label: "About", href: "#about" },
-    { label: "Services", href: "#services" },
-  ];
-
-  const rightLinks = [
-    { label: "Gallery", href: "#gallery" },
-    { label: "Contact", href: "#contact" },
-  ];
+  const linkRefs = useRef({});
 
   const closeMenu = () => setMenuOpen(false);
 
-  // Smooth scrolling without adding # to the URL
-  const handleSectionClick = (event, href) => {
+  /* Smooth scroll without adding # to the URL */
+  const handleSectionClick = (event, id) => {
     event.preventDefault();
 
-    const section = document.querySelector(href);
-
+    const section = document.getElementById(id);
     if (section) {
-      section.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     window.history.replaceState(
@@ -50,99 +61,224 @@ function Navbar() {
       window.location.pathname + window.location.search,
     );
 
+    setActiveId(id);
     closeMenu();
   };
 
+  /* Scrolled state (the bar always stays visible) */
+  useEffect(() => {
+    let ticking = false;
+
+    const update = () => {
+      setScrolled(window.scrollY > 24);
+      ticking = false;
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        window.requestAnimationFrame(update);
+        ticking = true;
+      }
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  /* Highlight the link of the section currently in view */
+  useEffect(() => {
+    const sections = links
+      .map((link) => document.getElementById(link.id))
+      .filter(Boolean);
+
+    if (!sections.length) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveId(entry.target.id);
+        });
+      },
+      { rootMargin: "-40% 0px -55% 0px" },
+    );
+
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, []);
+
+  /* Sliding highlight behind the desktop links */
+  const targetId = hoverId ?? activeId;
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = linkRefs.current[targetId];
+      if (!el || !el.offsetWidth) {
+        setIndicator((prev) => ({ ...prev, visible: false }));
+        return;
+      }
+      setIndicator({
+        left: el.offsetLeft,
+        width: el.offsetWidth,
+        visible: true,
+      });
+    };
+
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [targetId]);
+
+  /* Escape closes the menu, desktop resize resets it */
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    const onResize = () => {
+      if (window.innerWidth > 900) closeMenu();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+
+  /* Lock page scroll while the mobile menu is open */
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [menuOpen]);
+
+  const headerClass = [
+    "site-header",
+    scrolled ? "is-scrolled" : "",
+    menuOpen ? "is-open" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <header className="site-header">
-      <div className="navbar">
-        {/* Desktop left navigation */}
-        <nav className="nav-side nav-left" aria-label="Main navigation">
-          {leftLinks.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              onClick={(event) => handleSectionClick(event, link.href)}
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
+    <header className={headerClass}>
+      {/* Dim backdrop behind the mobile menu */}
+      <button
+        type="button"
+        className="nav-backdrop"
+        aria-label="Close menu"
+        tabIndex={-1}
+        onClick={closeMenu}
+      />
 
-        {/* Centred logo */}
-        <a
-          href="#home"
-          className="navbar-logo"
-          aria-label="Infinity Pixel Studios home"
-          onClick={(event) => handleSectionClick(event, "#home")}
-        >
-          <img src={logo} alt="Infinity Pixel Studios" />
-        </a>
-
-        {/* Desktop right navigation */}
-        <nav className="nav-side nav-right" aria-label="Main navigation">
-          {rightLinks.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              onClick={(event) => handleSectionClick(event, link.href)}
-            >
-              {link.label}
-            </a>
-          ))}
-
-          <a href="/login" className="nav-login">
-            Login
-          </a>
-
+      <div className="navbar-shell">
+        <div className="navbar">
+          {/* Logo */}
           <a
-            href="#contact"
-            className="nav-book"
-            onClick={(event) => handleSectionClick(event, "#contact")}
+            href="#home"
+            className="navbar-logo"
+            aria-label="Infinity Pixel Studios home"
+            onClick={(event) => handleSectionClick(event, "home")}
           >
-            Book Now <span>↗</span>
+            <img src={logo} alt="Infinity Pixel Studios" />
           </a>
-        </nav>
 
-        {/* Mobile menu button */}
-        <button
-          className={`menu-toggle ${menuOpen ? "active" : ""}`}
-          type="button"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((previous) => !previous)}
-        >
-          <span></span>
-          <span></span>
-        </button>
-      </div>
+          {/* Desktop links */}
+          <nav className="nav-links" aria-label="Main navigation">
+            <span
+              className="nav-indicator"
+              aria-hidden="true"
+              style={{
+                width: indicator.width,
+                transform: `translate(${indicator.left}px, -50%)`,
+                opacity: indicator.visible ? 1 : 0,
+              }}
+            />
+            {links.map((link) => (
+              <a
+                key={link.id}
+                ref={(el) => {
+                  linkRefs.current[link.id] = el;
+                }}
+                href={`#${link.id}`}
+                className={activeId === link.id ? "is-active" : ""}
+                aria-current={activeId === link.id ? "true" : undefined}
+                onMouseEnter={() => setHoverId(link.id)}
+                onMouseLeave={() => setHoverId(null)}
+                onFocus={() => setHoverId(link.id)}
+                onBlur={() => setHoverId(null)}
+                onClick={(event) => handleSectionClick(event, link.id)}
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
 
-      {/* Mobile navigation */}
-      {menuOpen && (
-        <nav className="mobile-menu" aria-label="Mobile navigation">
-          {[...leftLinks, ...rightLinks].map((link) => (
+          {/* Desktop actions */}
+          <div className="nav-actions">
+            <a href="/login" className="nav-login">
+              Login
+            </a>
             <a
-              key={link.label}
-              href={link.href}
-              onClick={(event) => handleSectionClick(event, link.href)}
+              href="#contact"
+              className="nav-book"
+              onClick={(event) => handleSectionClick(event, "contact")}
+            >
+              Book now
+              <ArrowIcon />
+            </a>
+          </div>
+
+          {/* Mobile toggle */}
+          <button
+            className={`menu-toggle ${menuOpen ? "active" : ""}`}
+            type="button"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-panel"
+            onClick={() => setMenuOpen((previous) => !previous)}
+          >
+            <span></span>
+            <span></span>
+          </button>
+        </div>
+
+        {/* Mobile panel (always mounted so it can animate out) */}
+        <nav
+          id="mobile-panel"
+          className={`mobile-panel ${menuOpen ? "open" : ""}`}
+          aria-label="Mobile navigation"
+        >
+          {links.map((link, index) => (
+            <a
+              key={link.id}
+              href={`#${link.id}`}
+              style={{ "--i": index }}
+              className={activeId === link.id ? "is-active" : ""}
+              onClick={(event) => handleSectionClick(event, link.id)}
             >
               {link.label}
+              <ArrowIcon />
             </a>
           ))}
 
-          <a href="/login" onClick={closeMenu}>
+          <a href="/login" style={{ "--i": links.length }} onClick={closeMenu}>
             Login
+            <ArrowIcon />
           </a>
 
           <a
             href="#contact"
             className="mobile-book"
-            onClick={(event) => handleSectionClick(event, "#contact")}
+            style={{ "--i": links.length + 1 }}
+            onClick={(event) => handleSectionClick(event, "contact")}
           >
-            Book Your Date ↗
+            Book your date
           </a>
         </nav>
-      )}
+      </div>
     </header>
   );
 }
