@@ -133,14 +133,106 @@ const isCanvasBlank = (ctx, width, height) => {
   return true;
 };
 
+/* =========================================================
+   QUOTATION / AGREEMENT  <->  CUSTOMER RECORD
+========================================================= */
+
+// Saves only what is needed (the selected items), not the whole checklist.
+const serializeQuotation = (quotation, packageName = "") => ({
+  description: quotation.description || "",
+  quotationAmount:
+    quotation.quotationAmount === "" || quotation.quotationAmount == null
+      ? null
+      : Number(quotation.quotationAmount),
+  packageName: packageName || "",
+  services: (quotation.services || [])
+    .filter((item) => item.selected && item.text.trim())
+    .map((item) => item.text.trim()),
+  deliverables: (quotation.deliverables || [])
+    .filter((item) => item.selected && item.text.trim())
+    .map((item) => item.text.trim()),
+});
+
+// Rebuilds the editor state: the default checklist with the saved items
+// ticked, plus any custom items the admin added earlier.
+const hydrateQuotation = (saved, fallbackAmount = 0) => {
+  const base = createInitialQuotation();
+
+  // With nothing saved yet, start from the customer's project amount.
+  if (!saved) {
+    return {
+      ...base,
+      quotationAmount: fallbackAmount > 0 ? String(fallbackAmount) : "",
+    };
+  }
+
+  const merge = (items, chosen = []) => {
+    const chosenSet = new Set(chosen);
+    const known = new Set(items.map((item) => item.text));
+
+    const extras = chosen
+      .filter((text) => !known.has(text))
+      .map((text, index) => ({
+        id: `saved-${Date.now()}-${index}-${Math.random()}`,
+        text,
+        selected: true,
+        custom: true,
+      }));
+
+    return [
+      ...items.map((item) => ({
+        ...item,
+        selected: chosenSet.has(item.text),
+      })),
+      ...extras,
+    ];
+  };
+
+  return {
+    ...base,
+    description: saved.description || base.description,
+    quotationAmount:
+      saved.quotationAmount != null ? String(saved.quotationAmount) : "",
+    services: merge(base.services, saved.services),
+    deliverables: merge(base.deliverables, saved.deliverables),
+  };
+};
+
+// Starts from the customer's own details (name, phone, email, event type and
+// date), then applies anything the admin saved on the agreement. Saved values
+// win, but a saved blank never wipes out the customer's detail.
+const hydrateAgreement = (saved, customer) => {
+  const project = customer?.project || {};
+  const merged = { ...createInitialAgreement() };
+
+  const fromCustomer = {
+    clientName: customer?.name || "",
+    clientPhone: customer?.phone || "",
+    clientEmail: customer?.email || "",
+    eventType: project.type || "",
+    eventDate: toDateInputValue(project.eventDate),
+  };
+
+  Object.entries(fromCustomer).forEach(([key, val]) => {
+    if (val) merged[key] = val;
+  });
+
+  Object.entries(saved || {}).forEach(([key, val]) => {
+    if (val !== "" && val != null) merged[key] = val;
+  });
+
+  return merged;
+};
+
 function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
   const [customers, setCustomers] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [documentType, setDocumentType] = useState("");
   const [documentData, setDocumentData] = useState(emptyDocument);
 
-  // Quotation and agreement details belong to ONE customer. Both are reset to
-  // a brand-new state every time another customer is selected.
+  // Quotation and agreement details belong to ONE customer. Both are loaded
+  // from the customer's record when selected, and reset to a brand-new state
+  // when another customer is selected.
   const [quotationData, setQuotationData] = useState(createInitialQuotation);
   const [agreementData, setAgreementData] = useState(createInitialAgreement);
 
@@ -161,7 +253,7 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Small pop-up that disappears by itself (used when a document is shared).
+  // Small pop-up that disappears by itself.
   const [toast, setToast] = useState("");
   const toastTimerRef = useRef(null);
 
@@ -320,6 +412,12 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
 
       customerRecordRef.current = customer;
 
+      // Load the quotation and agreement saved on this customer.
+      setQuotationData(
+        hydrateQuotation(customer.quotation, Number(payment.total) || 0),
+      );
+      setAgreementData(hydrateAgreement(customer.agreement, customer));
+
       setDocumentData({
         customerId: customer.id || customer._id || "",
         customerName: customer.name || "",
@@ -327,7 +425,8 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
         projectName: project.name || "",
         projectType: project.type || "",
         eventDate: toDateInputValue(project.eventDate),
-        packageName: overrides.packageName ?? "",
+        packageName:
+          overrides.packageName ?? customer.quotation?.packageName ?? "",
         projectAmount: payment.total ?? 0,
         paidAmount: payment.paid ?? 0,
         balanceAmount: payment.balance ?? 0,
@@ -398,6 +497,17 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
             paid: Number(customerForm.paidAmount) || 0,
             balance: Number(customerForm.balanceAmount) || 0,
           },
+          // The new customer starts with the amount and package already
+          // saved on their quotation.
+          quotation: {
+            description:
+              customerForm.projectType.trim() ||
+              "Wedding Photography & Videography",
+            quotationAmount: Number(customerForm.projectAmount) || null,
+            packageName: customerForm.packageName.trim(),
+            services: [],
+            deliverables: [],
+          },
         }),
       });
 
@@ -417,7 +527,8 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       if (newId) {
         resetCustomerDocuments(); // new customer = new quotation + agreement
         setSelectedCustomerId(newId);
-        // Package is document-only, so pass it through from the form.
+        // Package is also kept on the quotation, so pass it through here in
+        // case the server response does not include it yet.
         await loadCustomerDetails(newId, { packageName });
       }
 
@@ -529,10 +640,75 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
     return result;
   };
 
+  /* =========================================================
+     SAVE QUOTATION / AGREEMENT ON THE CUSTOMER
+     Only the parts that are passed in are sent, so saving a quotation
+     never overwrites the agreement (and the other way round).
+  ========================================================= */
+
+  const persistDocumentData = async (
+    customerId,
+    { quotation, agreement, packageName = documentData.packageName } = {},
+  ) => {
+    if (!customerId) return;
+
+    const body = {};
+
+    if (quotation) body.quotation = serializeQuotation(quotation, packageName);
+    if (agreement) body.agreement = agreement;
+
+    if (Object.keys(body).length === 0) return;
+
+    await sendJson(`/admin/customers/${customerId}/document-data`, "PUT", body);
+  };
+
+  // Called when "Save Quotation" is pressed in the editor.
+  const handleQuotationSaved = async (quotation) => {
+    setQuotationData(quotation);
+
+    if (!selectedCustomerId) return;
+
+    try {
+      await persistDocumentData(selectedCustomerId, { quotation });
+      showToast("Quotation saved to customer");
+    } catch (err) {
+      setError(err.message || "Unable to save the quotation.");
+    }
+  };
+
+  // Called when the agreement editor changes.
+  const handleAgreementSaved = async (agreement) => {
+    setAgreementData(agreement);
+
+    if (!selectedCustomerId) return;
+
+    try {
+      await persistDocumentData(selectedCustomerId, { agreement });
+      showToast("Agreement saved to customer");
+    } catch (err) {
+      setError(err.message || "Unable to save the agreement.");
+    }
+  };
+
+  // Saves whatever belongs to the document type being downloaded or shared.
+  // The invoice reads from the customer's own project and payment records,
+  // so it has nothing extra to save here.
+  const persistForDocumentType = async () => {
+    if (documentType === "QUOTATION") {
+      await persistDocumentData(selectedCustomerId, {
+        quotation: quotationData,
+      });
+    } else if (documentType === "AGREEMENT") {
+      await persistDocumentData(selectedCustomerId, {
+        agreement: agreementData,
+      });
+    }
+  };
+
   // Saves the Edit modal's values to the customer's real records, so they
   // show in the admin dashboard and the customer's own dashboard.
-  // Customer ID and Package are document-only and are not saved. Balance is
-  // always calculated by the server as amount minus paid.
+  // Customer ID is document-only and is not saved. Package is saved on the
+  // quotation. Balance is always calculated by the server as amount minus paid.
   const handleSaveEdits = async () => {
     const record = customerRecordRef.current || {};
     const listItem =
@@ -556,6 +732,7 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       eventDate: documentData.eventDate,
       total: Number(documentData.projectAmount) || 0,
       paid: Number(documentData.paidAmount) || 0,
+      packageName: documentData.packageName.trim(),
     };
 
     const nameChanged = name !== (record.name || "");
@@ -568,6 +745,9 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
     const paymentChanged =
       next.total !== Number(payment.total || 0) ||
       next.paid !== Number(payment.paid || 0);
+
+    const packageChanged =
+      next.packageName !== (record.quotation?.packageName || "");
 
     try {
       setSavingEdit(true);
@@ -605,6 +785,14 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
         );
       }
 
+      // The package lives on the customer's quotation.
+      if (packageChanged) {
+        await persistDocumentData(selectedCustomerId, {
+          quotation: quotationData,
+          packageName: next.packageName,
+        });
+      }
+
       // Remember what is now saved, so the next save only sends real changes.
       customerRecordRef.current = {
         ...record,
@@ -621,6 +809,10 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
           paid: next.paid,
           balance: next.total - next.paid,
         },
+        quotation: {
+          ...(record.quotation || {}),
+          packageName: next.packageName,
+        },
       };
 
       // Keep the document in step with what the server will calculate.
@@ -635,7 +827,7 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       setShowEditModal(false);
 
       setSuccess(
-        nameChanged || projectChanged || paymentChanged
+        nameChanged || projectChanged || paymentChanged || packageChanged
           ? "Changes saved to the customer's records and the document updated."
           : "No changes to save. The document is up to date.",
       );
@@ -927,6 +1119,9 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       setError("");
       setSuccess("");
 
+      // Keep the customer's saved quotation / agreement in step.
+      await persistForDocumentType();
+
       const { pdf, fileName, label, displayName } = await buildPdf();
 
       // 1. Download for the admin.
@@ -960,6 +1155,9 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       setSharingPDF(true);
       setError("");
       setSuccess("");
+
+      // Keep the customer's saved quotation / agreement in step.
+      await persistForDocumentType();
 
       const { pdf, fileName, label, displayName } = await buildPdf();
 
@@ -1048,10 +1246,10 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       {documentType === "QUOTATION" && (
         <section className="document-card quotation-launcher-card">
           <QuotationEditor
-            key={selectedCustomerId}
+            key={`${selectedCustomerId}-${loadingCustomer ? "loading" : "ready"}`}
             customerId={selectedCustomerId}
             value={quotationData}
-            onChange={setQuotationData}
+            onChange={handleQuotationSaved}
           />
         </section>
       )}
@@ -1060,9 +1258,9 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       {documentType === "AGREEMENT" && (
         <section className="document-card quotation-launcher-card">
           <AgreementEditor
-            key={selectedCustomerId}
+            key={`${selectedCustomerId}-${loadingCustomer ? "loading" : "ready"}`}
             value={agreementData}
-            onChange={setAgreementData}
+            onChange={handleAgreementSaved}
             quotation={quotationData}
             customerName={documentData.customerName}
           />
@@ -1072,7 +1270,7 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       {error && <div className="document-error">{error}</div>}
       {success && <div className="document-success">{success}</div>}
 
-      {/* POP-UP SHOWN BRIEFLY AFTER A DOCUMENT IS SHARED */}
+      {/* POP-UP SHOWN BRIEFLY AFTER A DOCUMENT IS SAVED OR SHARED */}
       {toast && (
         <div
           role="status"
@@ -1167,6 +1365,7 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
                           }}
                           agreement={agreementData}
                           quotation={quotationData}
+                          customerName={documentData.customerName}
                         />
                       )}
                     </div>
@@ -1441,10 +1640,10 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
           {editError && <div className="document-error">{editError}</div>}
 
           <p className="document-note">
-            "Save to Customer" updates the customer's name, project and payment
-            details, so the changes also show in the admin and customer
-            dashboards. Customer ID and Package are used only on the document.
-            Balance is always amount minus paid.
+            "Save to Customer" updates the customer's name, project, package and
+            payment details, so the changes also show in the admin and customer
+            dashboards. Customer ID is used only on the document. Balance is
+            always amount minus paid.
           </p>
 
           <div className="document-modal-footer">
