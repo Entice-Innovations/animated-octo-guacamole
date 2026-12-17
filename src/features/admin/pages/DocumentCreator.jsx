@@ -4,6 +4,8 @@ import html2canvas from "html2canvas";
 
 import "../../../styles/pages/DocumentCreator.css";
 
+import { API_URL } from "@/services/adminService";
+
 import InvoiceTemplate from "../../document/templates/InvoiceTemplate";
 import QuotationTemplate from "../../document/templates/QuotationTemplate";
 import AgreementTemplate from "../../document/templates/AgreementTemplate";
@@ -16,9 +18,14 @@ import QuotationEditor, {
 // differ, adjust these two paths.
 import AgreementEditor from "../../document/editor/AgreementEditor";
 import { createInitialAgreement } from "../../document/utils/agreementUtils";
+import {
+  buildInvoiceData,
+  snapshotCustomer,
+} from "../../document/utils/liveDocumentUtils";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+// Same server root that AdminDashboard uses (it calls "/api/..." on API_URL),
+// so every admin request in this file goes to the same place.
+const API_BASE_URL = `${String(API_URL || "").replace(/\/+$/, "")}/api`;
 
 const DOCUMENT_TYPES = [
   { value: "AGREEMENT", label: "Agreement" },
@@ -198,9 +205,9 @@ const hydrateQuotation = (saved, fallbackAmount = 0) => {
   };
 };
 
-// Starts from the customer's own details (name, phone, email, event type and
-// date), then applies anything the admin saved on the agreement. Saved values
-// win, but a saved blank never wipes out the customer's detail.
+// Builds the agreement from what the admin saved (terms, extra contacts),
+// then puts the customer's CURRENT name, phone, email, event type and date
+// on top, so an old saved copy never overrides the customer's record.
 const hydrateAgreement = (saved, customer) => {
   const project = customer?.project || {};
   const merged = { ...createInitialAgreement() };
@@ -213,12 +220,14 @@ const hydrateAgreement = (saved, customer) => {
     eventDate: toDateInputValue(project.eventDate),
   };
 
-  Object.entries(fromCustomer).forEach(([key, val]) => {
-    if (val) merged[key] = val;
-  });
-
+  // Saved agreement values go in first (terms, extra contacts, etc.).
   Object.entries(saved || {}).forEach(([key, val]) => {
     if (val !== "" && val != null) merged[key] = val;
+  });
+
+  // The customer's current details go in last, so they always win.
+  Object.entries(fromCustomer).forEach(([key, val]) => {
+    if (val) merged[key] = val;
   });
 
   return merged;
@@ -249,6 +258,9 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [createError, setCreateError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
+  // The payment numbers exactly as the server last returned them.
+  const [serverPayment, setServerPayment] = useState(null);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -306,42 +318,12 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
   }, []);
 
   useEffect(() => {
-    let isActive = true;
-
     const loadCustomers = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/admin/customers`, {
-          method: "GET",
-          headers: getHeaders(),
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(result.message || "Unable to fetch customers.");
-        }
-
-        if (isActive) {
-          setCustomers(result.customers || []);
-          setError("");
-        }
-      } catch (err) {
-        if (isActive) {
-          setError(err.message || "Unable to load customers.");
-        }
-      } finally {
-        if (isActive) {
-          setLoadingCustomers(false);
-        }
-      }
+      await fetchCustomers();
     };
 
     loadCustomers();
-
-    return () => {
-      isActive = false;
-    };
-  }, []);
+  }, [fetchCustomers]);
 
   // Back to a brand-new quotation and agreement.
   const resetCustomerDocuments = () => {
@@ -381,13 +363,20 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
   // Loads a customer into the document. `overrides` lets the caller supply
   // document-only values (like the package) so they are set in the same
   // state update instead of flashing empty first.
-  const loadCustomerDetails = async (customerId, overrides = {}) => {
+  // `silent` refreshes in the background without the loading screen.
+  const loadCustomerDetails = async (
+    customerId,
+    overrides = {},
+    { silent = false } = {},
+  ) => {
     const requestId = ++customerRequestRef.current;
     const isLatest = () => requestId === customerRequestRef.current;
 
     try {
-      setLoadingCustomer(true);
-      setError("");
+      if (!silent) {
+        setLoadingCustomer(true);
+        setError("");
+      }
 
       const response = await fetch(
         `${API_BASE_URL}/admin/customers/${customerId}`,
@@ -411,12 +400,35 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       const payment = customer.payment || {};
 
       customerRecordRef.current = customer;
+      setServerPayment(payment);
 
-      // Load the quotation and agreement saved on this customer.
-      setQuotationData(
-        hydrateQuotation(customer.quotation, Number(payment.total) || 0),
-      );
-      setAgreementData(hydrateAgreement(customer.agreement, customer));
+      if (silent) {
+        // Background refresh: only update the customer-derived agreement
+        // fields, so nothing the admin is typing in the editors is lost.
+        const fresh = hydrateAgreement(customer.agreement, customer);
+        const keys = [
+          "clientName",
+          "clientPhone",
+          "clientEmail",
+          "eventType",
+          "eventDate",
+        ];
+
+        setAgreementData((previous) =>
+          keys.every((key) => previous[key] === fresh[key])
+            ? previous
+            : {
+                ...previous,
+                ...Object.fromEntries(keys.map((k) => [k, fresh[k]])),
+              },
+        );
+      } else {
+        // Load the quotation and agreement saved on this customer.
+        setQuotationData(
+          hydrateQuotation(customer.quotation, Number(payment.total) || 0),
+        );
+        setAgreementData(hydrateAgreement(customer.agreement, customer));
+      }
 
       setDocumentData({
         customerId: customer.id || customer._id || "",
@@ -429,11 +441,15 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
           overrides.packageName ?? customer.quotation?.packageName ?? "",
         projectAmount: payment.total ?? 0,
         paidAmount: payment.paid ?? 0,
-        balanceAmount: payment.balance ?? 0,
+        // Always total minus paid, never a stored balance that may be stale.
+        balanceAmount: Math.max(
+          (Number(payment.total) || 0) - (Number(payment.paid) || 0),
+          0,
+        ),
       });
     } catch (err) {
       if (!isLatest()) return;
-      setError(err.message || "Unable to load customer details.");
+      if (!silent) setError(err.message || "Unable to load customer details.");
     } finally {
       if (isLatest()) {
         setLoadingCustomer(false);
@@ -705,6 +721,34 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
     }
   };
 
+  // The customer sees the document built from THEIR SAVED RECORD, not from
+  // this page. So edits made with "Use for Document Only" would never reach
+  // them. This tells the admin before sharing a document that would differ.
+  const hasUnsavedDocumentEdits = () => {
+    const record = customerRecordRef.current;
+    if (!record) return false;
+
+    const project = record.project || {};
+    const payment = record.payment || {};
+
+    const differs =
+      documentData.customerName.trim() !== (record.name || "") ||
+      documentData.projectName.trim() !== (project.name || "") ||
+      documentData.projectType.trim() !== (project.type || "") ||
+      documentData.eventDate !== toDateInputValue(project.eventDate) ||
+      (Number(documentData.projectAmount) || 0) !==
+        Number(payment.total || 0) ||
+      (Number(documentData.paidAmount) || 0) !== Number(payment.paid || 0);
+
+    // The package is saved together with the quotation, so only the other
+    // document types need it to be saved already.
+    const packageDiffers =
+      documentType !== "QUOTATION" &&
+      documentData.packageName.trim() !== (record.quotation?.packageName || "");
+
+    return differs || packageDiffers;
+  };
+
   // Saves the Edit modal's values to the customer's real records, so they
   // show in the admin dashboard and the customer's own dashboard.
   // Customer ID is document-only and is not saved. Package is saved on the
@@ -839,36 +883,8 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
     }
   };
 
-  // Saves the generated PDF into the customer's Documents section.
-  // It uses the same upload route and field name as the customer workspace,
-  // so the file (and its URL) shows up there and in the customer portal.
-  const uploadPdfToCustomerDocuments = async (blob, fileName, displayName) => {
-    const formData = new FormData();
-    formData.append("document", blob, fileName);
-    formData.append("name", displayName);
-
-    const response = await fetch(
-      `${API_BASE_URL}/admin/customers/${selectedCustomerId}/documents`,
-      {
-        method: "POST",
-        // No Content-Type here: the browser sets the multipart boundary.
-        headers: { Authorization: `Bearer ${getAdminToken()}` },
-        body: formData,
-      },
-    );
-
-    const result = await response.json().catch(() => ({}));
-
-    if (!response.ok || result.success === false) {
-      throw new Error(
-        result.message || "Unable to save the PDF to the customer's documents.",
-      );
-    }
-
-    return result;
-  };
-
-  // Checks the selection before a PDF is built. Returns true when it is fine.
+  // Checks the selection before a document is downloaded or shared.
+  // Returns true when it is fine.
   const validateBeforePdf = () => {
     if (!selectedCustomerId || !documentType) {
       setError("Please select a customer and document type.");
@@ -914,7 +930,8 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
     return true;
   };
 
-  // Renders the preview sheet to an A4 PDF. It does not download or upload.
+  // Renders the preview sheet to an A4 PDF. It only builds the PDF; the
+  // caller decides what to do with it (here: download for the admin).
   const buildPdf = async () => {
     const documentElement = documentPreviewRef.current;
 
@@ -1105,12 +1122,11 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       safeCustomerName || "customer"
     }.pdf`;
 
-    const displayName = `${label} - ${documentData.customerName.trim()}`;
-
-    return { pdf, fileName, label, displayName };
+    return { pdf, fileName, label };
   };
 
-  // Download the PDF and save it to the customer's Documents section.
+  // DOWNLOAD (admin only): builds the PDF and saves it to the admin's
+  // computer. Nothing is uploaded and nothing is sent to the customer.
   const handleSave = async () => {
     if (!validateBeforePdf()) return;
 
@@ -1122,22 +1138,11 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       // Keep the customer's saved quotation / agreement in step.
       await persistForDocumentType();
 
-      const { pdf, fileName, label, displayName } = await buildPdf();
+      const { pdf, fileName, label } = await buildPdf();
 
-      // 1. Download for the admin.
       pdf.save(fileName);
 
-      // 2. Save into the customer's Documents section so the link is
-      //    available in their workspace and customer portal.
-      await uploadPdfToCustomerDocuments(
-        pdf.output("blob"),
-        fileName,
-        displayName,
-      );
-
-      setSuccess(
-        `${label} PDF downloaded and added to the customer's Documents.`,
-      );
+      setSuccess(`${label} PDF downloaded.`);
     } catch (err) {
       console.error("PDF generation error:", err);
       setError(err.message || "Unable to generate PDF. Please try again.");
@@ -1146,32 +1151,75 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
     }
   };
 
-  // Build the PDF and save it to the customer's Documents, so it shows in
-  // the customer's dashboard, then show a "shared" pop-up.
+  // A frozen copy of exactly what the admin sees in this preview right now
+  // (customer details, payment, quotation, agreement). It is saved together
+  // with the shared document, so the customer's copy stays the same until
+  // the admin shares the document again.
+  const buildShareSnapshot = () => {
+    const record = customerRecordRef.current || {};
+    const total = Number(documentData.projectAmount) || 0;
+    const paid = Number(documentData.paidAmount) || 0;
+
+    return snapshotCustomer({
+      name: documentData.customerName.trim(),
+      phone: record.phone || "",
+      email: record.email || "",
+      clientId: documentData.clientId || "",
+      project: {
+        name: documentData.projectName.trim(),
+        type: documentData.projectType.trim(),
+        eventDate: documentData.eventDate,
+      },
+      payment: { total, paid, balance: Math.max(total - paid, 0) },
+      quotation: serializeQuotation(
+        quotationData,
+        documentData.packageName.trim(),
+      ),
+      agreement: agreementData,
+    });
+  };
+
+  // SHARE: publishes the document to the customer's dashboard. The customer
+  // sees a FROZEN COPY taken at this moment (the snapshot), so later changes
+  // to payments or customer details do not change it until the admin shares
+  // again. No PDF is created or uploaded. The customer views the document on
+  // the page (read only) and can download a PDF themselves.
   const handleShare = async () => {
     if (!validateBeforePdf()) return;
+
+    if (hasUnsavedDocumentEdits()) {
+      setError(
+        'The customer sees the saved record. Open Edit and press "Save to Customer" first, so the shared document matches this preview.',
+      );
+      return;
+    }
 
     try {
       setSharingPDF(true);
       setError("");
       setSuccess("");
 
-      // Keep the customer's saved quotation / agreement in step.
+      // Save the quotation / agreement data on the customer first.
       await persistForDocumentType();
 
-      const { pdf, fileName, label, displayName } = await buildPdf();
+      const label =
+        DOCUMENT_TYPES.find((type) => type.value === documentType)?.label ||
+        "Document";
+      const customerName = documentData.customerName.trim();
 
-      await uploadPdfToCustomerDocuments(
-        pdf.output("blob"),
-        fileName,
-        displayName,
+      await sendJson(
+        `/admin/customers/${selectedCustomerId}/shared-documents`,
+        "POST",
+        {
+          type: documentType,
+          name: `${label} - ${customerName}`,
+          snapshot: buildShareSnapshot(),
+        },
       );
 
-      showToast(
-        `${label} shared with ${documentData.customerName.trim() || "the customer"}`,
-      );
+      showToast(`${label} shared with ${customerName || "the customer"}`);
     } catch (err) {
-      console.error("PDF share error:", err);
+      console.error("Share error:", err);
       setError(
         err.message || "Unable to share the document. Please try again.",
       );
@@ -1179,6 +1227,43 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
       setSharingPDF(false);
     }
   };
+
+  // Fetches the customer's current record by itself, so the preview always
+  // shows current details (for example a payment recorded elsewhere). It
+  // refreshes every 15 seconds, when this tab regains focus and when the
+  // document type changes. It never runs while the Edit window is open or
+  // while "Use for Document Only" edits are unsaved.
+  const refreshGuardRef = useRef({});
+
+  useEffect(() => {
+    refreshGuardRef.current = {
+      customerId: selectedCustomerId,
+      editOpen: showEditModal,
+      hasUnsaved: hasUnsavedDocumentEdits,
+      load: loadCustomerDetails,
+    };
+  });
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+
+      const guard = refreshGuardRef.current;
+      if (!guard.customerId || guard.editOpen || guard.hasUnsaved()) return;
+
+      guard.load(guard.customerId, {}, { silent: true });
+    };
+
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   const isPdfType = PDF_SUPPORTED_TYPES.includes(documentType);
 
@@ -1221,6 +1306,15 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
               setDocumentType(event.target.value);
               setError("");
               setSuccess("");
+
+              // Show the customer's current details for the new document.
+              if (
+                selectedCustomerId &&
+                event.target.value &&
+                !hasUnsavedDocumentEdits()
+              ) {
+                loadCustomerDetails(selectedCustomerId, {}, { silent: true });
+              }
             }}
           >
             <option value="">Select Document Type</option>
@@ -1328,7 +1422,12 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
                       }}
                     >
                       {documentType === "INVOICE" && (
-                        <InvoiceTemplate data={documentData} />
+                        <InvoiceTemplate
+                          data={buildInvoiceData(
+                            documentData,
+                            serverPayment || {},
+                          )}
+                        />
                       )}
 
                       {documentType === "QUOTATION" && (
@@ -1389,7 +1488,7 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
                   onClick={handleShare}
                   disabled={generatingPDF || sharingPDF || !isPdfType}
                 >
-                  {sharingPDF ? "Preparing link..." : "Share"}
+                  {sharingPDF ? "Sharing..." : "Share"}
                 </button>
 
                 <button
@@ -1642,8 +1741,10 @@ function DocumentCreator({ onCustomerUpdated, initialCustomerId = "" }) {
           <p className="document-note">
             "Save to Customer" updates the customer's name, project, package and
             payment details, so the changes also show in the admin and customer
-            dashboards. Customer ID is used only on the document. Balance is
-            always amount minus paid.
+            dashboards and in the document you share. "Use for Document Only"
+            changes this preview and the PDF you download, but is not shared.
+            Customer ID is used only on the document. Balance is always amount
+            minus paid.
           </p>
 
           <div className="document-modal-footer">

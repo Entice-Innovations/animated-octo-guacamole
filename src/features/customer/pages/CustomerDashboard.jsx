@@ -10,6 +10,10 @@ import { useNavigate, Link } from "react-router-dom";
 
 import logo from "@/assets/brand/logo1.png";
 
+// Shared viewer: renders the template on the page and downloads the PDF.
+// Save it as src/features/document/components/LiveDocument.jsx
+import LiveDocument from "@/features/document/components/LiveDocument";
+
 // =====================================================
 // LOAD RAZORPAY CHECKOUT
 // =====================================================
@@ -41,18 +45,20 @@ const formatMoney = (amount) => {
 // DOCUMENT CATEGORY
 // =====================================================
 
-// The studio's generated PDFs are saved as invoice_..., agreement_... and
-// quotation_... and are stored with a file type such as "application/pdf",
-// so the category is taken from the file name first, then from the type.
-const getDocumentCategory = (document) => {
+// Live (dynamic) documents carry an explicit docType. Uploaded PDFs are
+// saved as invoice_..., agreement_... and quotation_..., so for those the
+// category is taken from the file name first, then from the type.
+const getDocumentCategory = (doc) => {
+  if (doc?.docType) return String(doc.docType).toUpperCase();
+
   const name = String(
-    document?.name || document?.fileName || document?.originalName || "",
+    doc?.name || doc?.fileName || doc?.originalName || "",
   ).toLowerCase();
 
   const prefix = name.match(/^(invoice|agreement|quotation)/);
   if (prefix) return prefix[1].toUpperCase();
 
-  const text = `${document?.type || ""} ${name}`.toUpperCase();
+  const text = `${doc?.type || ""} ${name}`.toUpperCase();
 
   if (text.includes("INVOICE")) return "INVOICE";
   if (text.includes("AGREEMENT")) return "AGREEMENT";
@@ -61,18 +67,18 @@ const getDocumentCategory = (document) => {
   return "OTHER";
 };
 
-const getDocumentLabel = (document) => {
-  const category = getDocumentCategory(document);
+const getDocumentLabel = (doc) => {
+  const category = getDocumentCategory(doc);
 
   if (category !== "OTHER") return category;
 
-  const type = String(document?.type || "").toUpperCase();
+  const type = String(doc?.type || "").toUpperCase();
 
   return type.includes("PDF") || !type ? "DOCUMENT" : type;
 };
 
-const getDocumentIcon = (document) => {
-  const category = getDocumentCategory(document);
+const getDocumentIcon = (doc) => {
+  const category = getDocumentCategory(doc);
 
   if (category === "INVOICE") return "₹";
   if (category === "AGREEMENT") return "✦";
@@ -96,6 +102,9 @@ function CustomerDashboard() {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [isPaying, setIsPaying] = useState(false);
   const [paymentError, setPaymentError] = useState("");
+
+  // Live document being viewed: { type, sharedAt } or null.
+  const [openDoc, setOpenDoc] = useState(null);
 
   // =====================================================
   // LOAD CUSTOMER
@@ -180,6 +189,7 @@ function CustomerDashboard() {
   // =====================================================
 
   const changeSection = (section) => {
+    setOpenDoc(null);
     setActiveSection(section);
 
     window.scrollTo({
@@ -366,10 +376,6 @@ function CustomerDashboard() {
 
       const orderData = await createRazorpayOrder(amountToPay, token);
 
-      console.log("Selected amount (₹):", amountToPay);
-      console.log("Expected amount (paise):", amountPaise);
-      console.log("Backend order response:", orderData);
-
       if (
         !orderData.order ||
         !orderData.order.id ||
@@ -415,7 +421,19 @@ function CustomerDashboard() {
               token,
             );
 
-            setCustomer(verifyData.customer);
+            // Never blank the page if the server did not send the customer.
+            const updated = verifyData?.customer || verifyData?.data;
+
+            if (updated) {
+              setCustomer(updated);
+            } else {
+              const refreshed = await getCustomerProfile(
+                customer._id || customer.id,
+                token,
+              );
+              setCustomer(refreshed.customer || refreshed.data || refreshed);
+            }
+
             setPaymentError("");
             setShowPaymentOptions(false);
             setPaymentAmount("");
@@ -423,9 +441,9 @@ function CustomerDashboard() {
             alert(
               "Payment successful! Your payment details have been updated.",
             );
-          } catch (error) {
+          } catch (verifyError) {
             setPaymentError(
-              error.message ||
+              verifyError.message ||
                 "Payment confirmation is pending. Please check before trying again.",
             );
           } finally {
@@ -451,8 +469,8 @@ function CustomerDashboard() {
       });
 
       checkout.open();
-    } catch (error) {
-      setPaymentError(error.message || "Unable to start your payment.");
+    } catch (err) {
+      setPaymentError(err.message || "Unable to start your payment.");
 
       setIsPaying(false);
     }
@@ -460,9 +478,11 @@ function CustomerDashboard() {
 
   // =====================================================
   // DASHBOARD
+  // (rendered by calling these as functions, not as <Components/>, so
+  // React does not remount the whole section on every state change)
   // =====================================================
 
-  const DashboardContent = () => (
+  const renderDashboardContent = () => (
     <section className="portal-section dashboard-section">
       <div className="welcome-block">
         <div>
@@ -650,18 +670,18 @@ function CustomerDashboard() {
 
           <div className="mini-documents">
             {documents.length > 0 ? (
-              documents.slice(0, 3).map((document, index) => (
+              documents.slice(0, 3).map((item, index) => (
                 <div
                   className="mini-document"
-                  key={document.id || document._id || `document-${index}`}
+                  key={item.id || item._id || `document-${index}`}
                 >
                   <div className="mini-document-icon">
-                    {getDocumentIcon(document)}
+                    {getDocumentIcon(item)}
                   </div>
 
                   <div>
-                    <strong>{document.name || "Document"}</strong>
-                    <span>{getDocumentLabel(document)}</span>
+                    <strong>{item.name || "Document"}</strong>
+                    <span>{getDocumentLabel(item)}</span>
                   </div>
 
                   <span className="document-arrow">↗</span>
@@ -702,7 +722,7 @@ function CustomerDashboard() {
   // PROJECTS
   // =====================================================
 
-  const ProjectsContent = () => (
+  const renderProjectsContent = () => (
     <section className="portal-section projects-section">
       <div className="section-heading">
         <span className="section-eyebrow">YOUR PROJECT</span>
@@ -810,7 +830,7 @@ function CustomerDashboard() {
   // PAYMENTS
   // =====================================================
 
-  const PaymentsContent = () => (
+  const renderPaymentsContent = () => (
     <section className="portal-section payments-section">
       <div className="section-heading">
         <span className="section-eyebrow">PAYMENTS</span>
@@ -947,83 +967,106 @@ function CustomerDashboard() {
   // DOCUMENTS
   // =====================================================
 
-  const DocumentsContent = () => {
-    const invoiceDocuments = documents.filter(
-      (document) => getDocumentCategory(document) === "INVOICE",
-    );
+  const renderDocumentCard = (item, key) => {
+    const documentUrl = item.url || item.file || "";
 
-    const agreementDocuments = documents.filter(
-      (document) => getDocumentCategory(document) === "AGREEMENT",
-    );
+    const finalUrl = documentUrl
+      ? documentUrl.startsWith("http")
+        ? documentUrl
+        : `${API_URL}${documentUrl}`
+      : "";
 
-    const quotationDocuments = documents.filter(
-      (document) => getDocumentCategory(document) === "QUOTATION",
-    );
+    const documentType = getDocumentLabel(item);
 
-    const otherDocuments = documents.filter(
-      (document) => getDocumentCategory(document) === "OTHER",
-    );
+    return (
+      <div className="document-card" key={key}>
+        <div className="document-card-icon">{getDocumentIcon(item)}</div>
 
-    const DocumentCard = ({ document }) => {
-      const documentUrl = document.url || document.file || "";
+        <div className="document-card-content">
+          <span className="document-type">{documentType}</span>
 
-      const finalUrl = documentUrl
-        ? documentUrl.startsWith("http")
-          ? documentUrl
-          : `${API_URL}${documentUrl}`
-        : "";
+          <h3>{item.name || "Document"}</h3>
 
-      const documentType = getDocumentLabel(document);
+          <p>Document ID: {item.id || item._id || "—"}</p>
 
-      return (
-        <div className="document-card">
-          <div className="document-card-icon">{getDocumentIcon(document)}</div>
+          <div className="document-meta">
+            <span>
+              Date:{" "}
+              {item.sharedAt
+                ? new Date(item.sharedAt).toLocaleDateString("en-IN")
+                : item.uploadedAt
+                  ? new Date(item.uploadedAt).toLocaleDateString("en-IN")
+                  : item.date || "Not available"}
+            </span>
 
-          <div className="document-card-content">
-            <span className="document-type">{documentType}</span>
-
-            <h3>{document.name || "Document"}</h3>
-
-            <p>Document ID: {document.id || document._id || "—"}</p>
-
-            <div className="document-meta">
-              <span>
-                Date:{" "}
-                {document.uploadedAt
-                  ? new Date(document.uploadedAt).toLocaleDateString("en-IN")
-                  : document.date || "Not available"}
-              </span>
-
-              <span
-                className={
-                  String(document.status || "AVAILABLE").toUpperCase() ===
-                  "AVAILABLE"
-                    ? "document-available"
-                    : "document-pending"
-                }
-              >
-                {document.status || "AVAILABLE"}
-              </span>
-            </div>
-          </div>
-
-          <div className="document-card-action">
-            {finalUrl ? (
-              <a
-                href={finalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="document-view-button"
-              >
-                View <span>↗</span>
-              </a>
-            ) : (
-              <span className="document-disabled">Not available</span>
-            )}
+            <span
+              className={
+                String(item.status || "AVAILABLE").toUpperCase() === "AVAILABLE"
+                  ? "document-available"
+                  : "document-pending"
+              }
+            >
+              {item.status || "AVAILABLE"}
+            </span>
           </div>
         </div>
-      );
-    };
+
+        <div className="document-card-action">
+          {item.kind === "dynamic" ? (
+            <button
+              type="button"
+              className="document-view-button"
+              onClick={() => {
+                setOpenDoc({
+                  type: item.docType,
+                  sharedAt: item.sharedAt,
+                });
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              View <span>↗</span>
+            </button>
+          ) : finalUrl ? (
+            <a
+              href={finalUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="document-view-button"
+            >
+              View <span>↗</span>
+            </a>
+          ) : (
+            <span className="document-disabled">Not available</span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderDocumentCategory = (eyebrow, title, list, prefix, emptyText) => (
+    <div className="document-category">
+      <div className="document-category-heading">
+        <div>
+          <span>{eyebrow}</span>
+          <h3>{title}</h3>
+        </div>
+
+        <span className="document-category-count">{list.length}</span>
+      </div>
+
+      {list.length > 0 ? (
+        list.map((item, index) =>
+          renderDocumentCard(item, item.id || item._id || `${prefix}-${index}`),
+        )
+      ) : (
+        <div className="document-empty-small">{emptyText}</div>
+      )}
+    </div>
+  );
+
+  const renderDocumentsContent = () => {
+    const byCategory = (category) =>
+      documents.filter((item) => getDocumentCategory(item) === category);
 
     return (
       <section className="portal-section documents-section">
@@ -1035,109 +1078,37 @@ function CustomerDashboard() {
           <p>Important project documents shared by Infinity Pixel Studios.</p>
         </div>
 
-        <div className="document-category">
-          <div className="document-category-heading">
-            <div>
-              <span>FINANCIAL</span>
-              <h3>Invoices</h3>
-            </div>
+        {renderDocumentCategory(
+          "FINANCIAL",
+          "Invoices",
+          byCategory("INVOICE"),
+          "invoice",
+          "No invoices available yet.",
+        )}
 
-            <span className="document-category-count">
-              {invoiceDocuments.length}
-            </span>
-          </div>
+        {renderDocumentCategory(
+          "PROJECT",
+          "Agreements",
+          byCategory("AGREEMENT"),
+          "agreement",
+          "No agreements available yet.",
+        )}
 
-          {invoiceDocuments.length > 0 ? (
-            invoiceDocuments.map((document, index) => (
-              <DocumentCard
-                key={document.id || document._id || `invoice-${index}`}
-                document={document}
-              />
-            ))
-          ) : (
-            <div className="document-empty-small">
-              No invoices available yet.
-            </div>
-          )}
-        </div>
+        {renderDocumentCategory(
+          "ESTIMATES",
+          "Quotations",
+          byCategory("QUOTATION"),
+          "quotation",
+          "No quotations available yet.",
+        )}
 
-        <div className="document-category">
-          <div className="document-category-heading">
-            <div>
-              <span>PROJECT</span>
-              <h3>Agreements</h3>
-            </div>
-
-            <span className="document-category-count">
-              {agreementDocuments.length}
-            </span>
-          </div>
-
-          {agreementDocuments.length > 0 ? (
-            agreementDocuments.map((document, index) => (
-              <DocumentCard
-                key={document.id || document._id || `agreement-${index}`}
-                document={document}
-              />
-            ))
-          ) : (
-            <div className="document-empty-small">
-              No agreements available yet.
-            </div>
-          )}
-        </div>
-
-        <div className="document-category">
-          <div className="document-category-heading">
-            <div>
-              <span>ESTIMATES</span>
-              <h3>Quotations</h3>
-            </div>
-
-            <span className="document-category-count">
-              {quotationDocuments.length}
-            </span>
-          </div>
-
-          {quotationDocuments.length > 0 ? (
-            quotationDocuments.map((document, index) => (
-              <DocumentCard
-                key={document.id || document._id || `quotation-${index}`}
-                document={document}
-              />
-            ))
-          ) : (
-            <div className="document-empty-small">
-              No quotations available yet.
-            </div>
-          )}
-        </div>
-
-        <div className="document-category">
-          <div className="document-category-heading">
-            <div>
-              <span>ADDITIONAL</span>
-              <h3>Other Documents</h3>
-            </div>
-
-            <span className="document-category-count">
-              {otherDocuments.length}
-            </span>
-          </div>
-
-          {otherDocuments.length > 0 ? (
-            otherDocuments.map((document, index) => (
-              <DocumentCard
-                key={document.id || document._id || `other-${index}`}
-                document={document}
-              />
-            ))
-          ) : (
-            <div className="document-empty-small">
-              Additional documents will appear here when shared by the studio.
-            </div>
-          )}
-        </div>
+        {renderDocumentCategory(
+          "ADDITIONAL",
+          "Other Documents",
+          byCategory("OTHER"),
+          "other",
+          "Additional documents will appear here when shared by the studio.",
+        )}
       </section>
     );
   };
@@ -1146,7 +1117,7 @@ function CustomerDashboard() {
   // PROFILE
   // =====================================================
 
-  const ProfileContent = () => (
+  const renderProfileContent = () => (
     <section className="portal-section profile-section">
       <div className="section-heading">
         <span className="section-eyebrow">CLIENT PROFILE</span>
@@ -1196,23 +1167,35 @@ function CustomerDashboard() {
   // =====================================================
 
   const renderContent = () => {
+    if (openDoc) {
+      return (
+        <LiveDocument
+          key={`${openDoc.type}-${openDoc.sharedAt || ""}`}
+          customer={customer}
+          type={openDoc.type}
+          sharedAt={openDoc.sharedAt}
+          onBack={() => setOpenDoc(null)}
+        />
+      );
+    }
+
     if (activeSection === "projects") {
-      return <ProjectsContent />;
+      return renderProjectsContent();
     }
 
     if (activeSection === "payments") {
-      return <PaymentsContent />;
+      return renderPaymentsContent();
     }
 
     if (activeSection === "documents") {
-      return <DocumentsContent />;
+      return renderDocumentsContent();
     }
 
     if (activeSection === "profile") {
-      return <ProfileContent />;
+      return renderProfileContent();
     }
 
-    return <DashboardContent />;
+    return renderDashboardContent();
   };
 
   // =====================================================
@@ -1317,7 +1300,7 @@ function CustomerDashboard() {
         </header>
 
         <div className="dashboard-content">
-          {paymentError && (
+          {paymentError && !showPaymentOptions && (
             <div className="payment-error-message" role="alert">
               {paymentError}
             </div>

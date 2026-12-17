@@ -69,16 +69,11 @@ function InvoiceTemplate({ data = {} }) {
     data.projectName || data.projectType || "Photography Services";
 
   const paymentMode = data.paymentMode || "—";
-  const upiTransactionId = data.upiTransactionId || data.transactionId || "";
 
-  const projectAmount = Math.max(0, Number(data.projectAmount) || 0);
-
-  // The big figure bottom-right. Pass `totalAmount` to override;
+  // The big figure bottom-right. Pass `PAID AMOUNT` to override;
   // by default it equals the amount in the table row (like the reference).
-  const totalAmount =
-    data.totalAmount !== undefined && data.totalAmount !== ""
-      ? Math.max(0, Number(data.totalAmount) || 0)
-      : projectAmount;
+  // Paid amount displayed at the bottom-right of the invoice
+  const paidAmount = Math.max(0, Number(data.paidAmount) || 0);
 
   const accountName = data.accountName || "";
   const accountNumber = data.accountNumber || "";
@@ -135,15 +130,10 @@ function InvoiceTemplate({ data = {} }) {
 
             <div className="invoice-payment-mode">
               <span className="invoice-payment-mode-name">{paymentMode}</span>
-              {upiTransactionId && (
-                <small className="invoice-upi">
-                  UPI transaction ID: {upiTransactionId}
-                </small>
-              )}
             </div>
 
             <span className="invoice-payment-amount">
-              {formatCurrency(projectAmount)}
+              {formatCurrency(paidAmount)}
             </span>
           </div>
         </section>
@@ -152,7 +142,7 @@ function InvoiceTemplate({ data = {} }) {
         <section className="invoice-account-section">
           <div className="invoice-account-heading">
             <span>ACCOUNT DETAILS</span>
-            <span className="invoice-total-label">TOTAL</span>
+            <span className="invoice-total-label">PAID AMOUNT</span>
           </div>
 
           <div className="invoice-account-content">
@@ -168,7 +158,7 @@ function InvoiceTemplate({ data = {} }) {
             </div>
 
             <strong className="invoice-total">
-              {formatCurrency(totalAmount)}
+              {formatCurrency(paidAmount)}
             </strong>
           </div>
         </section>

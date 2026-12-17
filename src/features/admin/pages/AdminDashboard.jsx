@@ -4,6 +4,10 @@ import logo from "@/assets/brand/logo.png";
 import DocumentCreator from "./DocumentCreator";
 import { API_URL, apiRequest } from "@/services/adminService";
 
+// Shared viewer: renders a shared document on the page and downloads the PDF.
+// Save it as src/features/document/components/LiveDocument.jsx
+import LiveDocument from "@/features/document/components/LiveDocument";
+
 const emptyCustomer = { name: "", email: "", phone: "", password: "" };
 
 const emptyProject = {
@@ -61,6 +65,10 @@ function AdminDashboard() {
 
   // Customer to pre-select when Create Document is opened from a workspace.
   const [creatorCustomerId, setCreatorCustomerId] = useState("");
+
+  // Shared live document being viewed in the customer workspace:
+  // { docType, sharedAt } or null.
+  const [openLiveDoc, setOpenLiveDoc] = useState(null);
 
   // Small pop-up that disappears by itself (used when a document is shared).
   const [toast, setToast] = useState("");
@@ -241,17 +249,20 @@ function AdminDashboard() {
   ========================================================= */
 
   const openCustomerWorkspace = async (customer) => {
+    setOpenLiveDoc(null);
     setSelectedCustomer(customer);
     await refreshCustomer(customer._id || customer.id);
   };
 
   const closeCustomerWorkspace = () => {
+    setOpenLiveDoc(null);
     setSelectedCustomer(null);
   };
 
   // Opens Create Document with this customer already selected.
   const openDocumentCreatorFor = (customer) => {
     setCreatorCustomerId(String(customer._id || customer.id || ""));
+    setOpenLiveDoc(null);
     setSelectedCustomer(null);
     setShowDocumentCreator(true);
   };
@@ -353,6 +364,7 @@ function AdminDashboard() {
         String(selectedCustomer?._id || selectedCustomer?.id) ===
         String(customerId)
       ) {
+        setOpenLiveDoc(null);
         setSelectedCustomer(null);
       }
 
@@ -738,6 +750,28 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
   const renderCustomerWorkspace = () => {
     if (!selectedCustomer) return null;
 
+    // A shared live document is open: show it exactly as the customer sees
+    // it, with a Download PDF button.
+    if (openLiveDoc) {
+      return (
+        <div className="admin-section customer-workspace">
+          <LiveDocument
+            key={`${openLiveDoc.docType}-${openLiveDoc.sharedAt || ""}`}
+            customer={selectedCustomer}
+            type={openLiveDoc.docType}
+            sharedAt={openLiveDoc.sharedAt}
+            showHeading={false}
+            classes={{
+              section: "admin-dashboard-card",
+              button: "admin-secondary-button",
+              error: "admin-error-message",
+            }}
+            onBack={() => setOpenLiveDoc(null)}
+          />
+        </div>
+      );
+    }
+
     const payment = selectedCustomer.payment || {};
     const project = selectedCustomer.project || {};
 
@@ -994,7 +1028,8 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
           </div>
         </div>
 
-        {/* DOCUMENTS (uploaded files and generated PDFs, with their URLs) */}
+        {/* DOCUMENTS: shared live documents (view + download PDF) and
+            uploaded files */}
         <div className="admin-dashboard-card">
           <div className="admin-card-heading">
             <div>
@@ -1008,7 +1043,7 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
                 className="admin-primary-button"
                 onClick={() => openDocumentCreatorFor(selectedCustomer)}
               >
-                + Upload Document
+                + Create Document
               </button>
             </div>
           </div>
@@ -1018,76 +1053,106 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
               <div>▱</div>
               <h3>No Documents</h3>
               <p>
-                Upload agreements, invoices, payment bills and other files for
-                this customer.
+                Create and share agreements, invoices and quotations with this
+                customer. They will appear here.
               </p>
             </div>
           ) : (
             <div className="document-list">
-              {documents.map((document, index) => (
-                <div
-                  className="document-row"
-                  key={document._id || `${document.name}-${index}`}
-                >
-                  <div className="document-icon">
-                    {(document.type || "FILE")
-                      .split("/")
-                      .pop()
-                      .toUpperCase()
-                      .slice(0, 5)}
-                  </div>
+              {documents.map((document, index) => {
+                const isLive = document.kind === "dynamic";
 
-                  <div className="document-info">
-                    <strong>{document.name || "Untitled Document"}</strong>
+                return (
+                  <div
+                    className="document-row"
+                    key={
+                      document._id || document.id || `${document.name}-${index}`
+                    }
+                  >
+                    <div className="document-icon">
+                      {isLive
+                        ? (document.docType || "DOC").slice(0, 5)
+                        : (document.type || "FILE")
+                            .split("/")
+                            .pop()
+                            .toUpperCase()
+                            .slice(0, 5)}
+                    </div>
 
-                    <span>
-                      {document.type || "Document"}
-                      {document.uploadedAt
-                        ? ` • ${new Date(document.uploadedAt).toLocaleDateString("en-IN")}`
-                        : ""}
-                    </span>
-                  </div>
+                    <div className="document-info">
+                      <strong>{document.name || "Untitled Document"}</strong>
 
-                  <div className="document-actions">
-                    {document.url && (
-                      <>
+                      <span>
+                        {isLive
+                          ? `${document.docType} • Live document`
+                          : document.type || "Document"}
+                        {document.sharedAt || document.uploadedAt
+                          ? ` • ${new Date(
+                              document.sharedAt || document.uploadedAt,
+                            ).toLocaleDateString("en-IN")}`
+                          : ""}
+                      </span>
+                    </div>
+
+                    <div className="document-actions">
+                      {isLive ? (
                         <button
                           type="button"
                           className="document-view-button"
-                          onClick={() =>
-                            window.open(
-                              getDocumentUrl(document),
-                              "_blank",
-                              "noopener,noreferrer",
-                            )
-                          }
+                          onClick={() => {
+                            setOpenLiveDoc({
+                              docType: document.docType,
+                              sharedAt: document.sharedAt,
+                            });
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
                         >
-                          View
+                          View / Download
                         </button>
+                      ) : (
+                        document.url && (
+                          <>
+                            <button
+                              type="button"
+                              className="document-view-button"
+                              onClick={() =>
+                                window.open(
+                                  getDocumentUrl(document),
+                                  "_blank",
+                                  "noopener,noreferrer",
+                                )
+                              }
+                            >
+                              View
+                            </button>
 
-                        <button
-                          type="button"
-                          className="document-view-button"
-                          onClick={() =>
-                            shareDocument(selectedCustomer, document)
-                          }
-                        >
-                          Share
-                        </button>
-                      </>
-                    )}
+                            <button
+                              type="button"
+                              className="document-view-button"
+                              onClick={() =>
+                                shareDocument(selectedCustomer, document)
+                              }
+                            >
+                              Share
+                            </button>
+                          </>
+                        )
+                      )}
 
-                    <button
-                      type="button"
-                      className="document-delete-button"
-                      onClick={() => deleteDocument(selectedCustomer, document)}
-                      disabled={saving}
-                    >
-                      Delete
-                    </button>
+                      <button
+                        type="button"
+                        className="document-delete-button"
+                        onClick={() =>
+                          deleteDocument(selectedCustomer, document)
+                        }
+                        disabled={saving}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -2238,6 +2303,7 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
                 : ""
             }
             onClick={() => {
+              setOpenLiveDoc(null);
               setSelectedCustomer(null);
               setShowDocumentCreator(false);
               setActiveSection("dashboard");
@@ -2257,6 +2323,7 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
                 : ""
             }
             onClick={() => {
+              setOpenLiveDoc(null);
               setSelectedCustomer(null);
               setShowDocumentCreator(false);
               setActiveSection("customers");
@@ -2276,6 +2343,7 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
                 : ""
             }
             onClick={() => {
+              setOpenLiveDoc(null);
               setSelectedCustomer(null);
               setShowDocumentCreator(false);
               setActiveSection("enquiries");
@@ -2291,6 +2359,7 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
             type="button"
             className={showDocumentCreator ? "active" : ""}
             onClick={() => {
+              setOpenLiveDoc(null);
               setSelectedCustomer(null);
               setCreatorCustomerId("");
               setShowDocumentCreator(true);
@@ -2310,6 +2379,7 @@ Thank you for choosing *Infinity Pixel Studios*! 💛`;
                 : ""
             }
             onClick={() => {
+              setOpenLiveDoc(null);
               setSelectedCustomer(null);
               setShowDocumentCreator(false);
               setActiveSection("profile");

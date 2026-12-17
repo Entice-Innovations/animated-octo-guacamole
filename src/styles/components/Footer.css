@@ -358,7 +358,7 @@
 }
 
 /* =========================================================
-   BACK TO TOP
+   BACK TO TOP (inside the footer)
    ========================================================= */
 
 .footer-top-button {
@@ -497,7 +497,7 @@
 }
 
 /* =========================================================
-   FLOATING WHATSAPP
+   FLOATING WHATSAPP (bottom right)
    ========================================================= */
 
 .footer-whatsapp {
@@ -533,14 +533,78 @@
     box-shadow 0.35s ease;
 }
 
-.footer-whatsapp span {
-  font-size: 25px;
+.footer-whatsapp svg {
+  display: block;
+
+  width: 29px;
+  height: 29px;
 }
 
 .footer-whatsapp:hover {
   transform: scale(1.08);
 
   box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+}
+
+/* =========================================================
+   FLOATING BACK TO TOP (sits just above the WhatsApp button)
+   ========================================================= */
+
+.floating-top-button {
+  position: fixed;
+
+  right: 34px;
+  bottom: 96px;
+
+  z-index: 998;
+
+  width: 44px;
+  height: 44px;
+
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+
+  background: #151515;
+
+  color: #e8c07d;
+
+  border: 1px solid rgba(232, 192, 125, 0.6);
+
+  border-radius: 50%;
+
+  font-family: "Poppins", sans-serif;
+
+  font-size: 20px;
+  line-height: 1;
+
+  cursor: pointer;
+
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+
+  transition:
+    background 0.35s ease,
+    color 0.35s ease,
+    transform 0.35s ease,
+    box-shadow 0.35s ease;
+}
+
+.floating-top-button:hover {
+  background: #e8c07d;
+  color: #151515;
+
+  transform: translateY(-3px);
+
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+}
+
+.floating-top-button:focus-visible,
+.footer-whatsapp:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
 }
 
 /* =========================================================
@@ -706,8 +770,19 @@
     bottom: 18px;
   }
 
-  .footer-whatsapp span {
-    font-size: 21px;
+  .footer-whatsapp svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .floating-top-button {
+    width: 40px;
+    height: 40px;
+
+    right: 22px;
+    bottom: 78px;
+
+    font-size: 18px;
   }
 }
 
@@ -769,7 +844,8 @@
   .footer-socials a,
   .footer-column > a,
   .footer-top-button,
-  .footer-company a {
+  .footer-company a,
+  .floating-top-button {
     transition: none;
   }
 }
